@@ -87,9 +87,11 @@ def load(data_dir: Path) -> dict:
             continue
         try:
             raw = path.read_bytes()
-            cfg = (tomllib.loads(raw.decode("utf-8"))
+            # PeakGuard: utf-8-sig — Windows PowerShell 5.1 "Set-Content -Encoding UTF8"
+            #     writes a BOM, which tomllib rejects (the whole managed config would be lost).
+            cfg = (tomllib.loads(raw.decode("utf-8-sig"))
                    if path.suffix.lower() == ".toml"
-                   else json.loads(raw.decode("utf-8")))
+                   else json.loads(raw.decode("utf-8-sig")))
         except (OSError, tomllib.TOMLDecodeError, json.JSONDecodeError,
                 UnicodeDecodeError) as e:
             logger.warning("config file %s unreadable: %s", path, e)

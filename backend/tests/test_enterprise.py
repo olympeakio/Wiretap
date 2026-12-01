@@ -512,3 +512,35 @@ def test_peakguard_template_is_watch_first():
               "firewall_lockdown", "honeyports_enabled"):
         assert cfg[k] is False, k
     assert cfg["canary_enabled"] is True and cfg["lan_bind"] == ""
+
+
+def test_configfile_tolerates_utf8_bom(tmp_path, monkeypatch):
+    """EN: Windows PowerShell 5.1 writes UTF-8 with a BOM — must still load.
+    TR: PowerShell 5.1 BOM'lu yazar; yine de okunmalı."""
+    import configfile
+    monkeypatch.delenv("WIRETAP_CONFIG", raising=False)
+    monkeypatch.setattr(configfile, "_managed_paths", lambda: [])
+    (tmp_path / "wiretap.toml").write_bytes("﻿webhook_url = \"https://noc.example/x\"\n".encode("utf-8"))
+    assert configfile.load(tmp_path)["webhook_url"] == "https://noc.example/x"
+
+
+def test_peakguard_dns_block_cycles_keep_toml_valid():
+    """EN: Mirror Set-PeakGuardDns.ps1: enable → revert → enable must never
+    produce duplicate keys (a duplicate invalidates the whole managed file).
+    TR: -Enable/-Revert döngüsü TOML'u hiç geçersiz yapmamalı."""
+    import re
+    import tomllib
+    from pathlib import Path
+    tpl = (Path(__file__).resolve().parents[2] / "packaging" / "peakguard.toml").read_text(encoding="utf-8")
+    start, end = "# >>> peakguard-dns (Set-PeakGuardDns.ps1) >>>", "# <<< peakguard-dns <<<"
+    strip = lambda t: re.sub(r"(?s)\r?\n?" + re.escape(start) + ".*?" + re.escape(end) + r"\r?\n?", "\r\n", t)
+    enable = lambda t: strip(t).rstrip() + f"\r\n\r\n{start}\r\ndnsfw_enabled = true\r\ndnsfw_bind_port = 53\r\n" \
+        "dnsfw_categories = [\"malicious_netapi\", \"phishing_openphish\"]\r\ndnsfw_upstream_mode = \"quad9\"\r\n" + f"{end}\r\n"
+    revert = lambda t: strip(t).rstrip() + f"\r\n\r\n{start}\r\ndnsfw_enabled = false\r\n{end}\r\n"
+    t = tpl.replace("__DEVICE_URL__", "https://noc.example/api/guard/pg_x")
+    for step in (enable, enable, revert, revert, enable):
+        t = step(t)
+        cfg = tomllib.loads(t)
+        assert cfg["webhook_url"].endswith("/alert")
+    assert cfg["dnsfw_enabled"] is True and cfg["dnsfw_bind_port"] == 53
+    assert t.count("dnsfw_enabled") == 1

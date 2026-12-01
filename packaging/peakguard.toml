@@ -30,12 +30,19 @@ firewall_lockdown = false
 # Salt okunur / zararsız korumalar açık:
 canary_enabled = true            # fidye yazılımı tuzak dosyaları
 integrity_watch = true           # değişen program dosyaları, ad uyuşmazlığı
+defender_watch = true            # Defender kapalı/eski imza + Defender tespitleri NOC'a (Windows)
+usb_scan = true                  # takılan USB bellek Defender ile hemen taranır; bulunan zararlı USB_THREAT
 honeyports_enabled = false       # 445/3389 gibi portlarla çakışabilir — kapalı
 lan_bind = ""                    # API yalnızca 127.0.0.1 — ağa açılamaz
 
-# ── 2. aşama (öğrenme bittikten sonra NOC'tan açılacak) ──────────────────
+# ── 2. aşama (öğrenme bittikten sonra açılır) ─────────────────────────────
 # kill_switch_enabled = true
 # autorespond_enabled = true
 # ti_feeds = [
 #   { preset = "netapi_compromised", action = "block", hours = 12 },
 # ]
+#
+# DNS filtresi (oltalama + zararlı alan adları, engellenenler NOC'a DNS_BLOCKED alarmı):
+# bu dosyaya ELLE yazmayın — bağdaştırıcı DNS'i de değişmeli. Yönetici PowerShell'de:
+#   .\Set-PeakGuardDns.ps1 -Enable     (geri almak için -Revert)
+# Betik dnsfw_* anahtarlarını aşağıda işaretli bir blok olarak ekler/siler.

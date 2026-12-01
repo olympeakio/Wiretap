@@ -357,6 +357,10 @@ class DnsFirewall:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._upstream_udp: tuple[str, int] | None = None
         self._lock = threading.Lock()
+        # PeakGuard: called as on_block(domain, category) for every blocked
+        # query, outside the lock; must be cheap and never raise.
+        # TR: her engellenen sorguda çağrılır; hafif olmalı, hata fırlatmamalı.
+        self.on_block = None
 
     # ── configuration / configuration ───────────────────────────────────────
 
@@ -543,6 +547,11 @@ class DnsFirewall:
                         del self.recent_blocked[:len(self.recent_blocked) - _MAX_BLOCKED_LOG]
                 if transport:
                     transport.sendto(build_nxdomain(data), addr)
+                if self.on_block:
+                    try:
+                        self.on_block(qname, category)
+                    except Exception as e:                   # noqa: BLE001
+                        logger.debug("on_block hook failed: %s", e)
                 return
             if self.upstream_mode == "system":
                 answer = await self._forward_udp(data)

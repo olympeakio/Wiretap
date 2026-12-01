@@ -10,6 +10,7 @@ Olympeak NOC'a gönderir.
 ```
 PeakGuard-Kurulum\
   Install-PeakGuard.ps1     ← bu klasördeki betik
+  Set-PeakGuardDns.ps1      ← DNS filtresini açar / geri alır (2. aşama)
   peakguard.toml            ← packaging/peakguard.toml (şablon)
   wiretap-backend\          ← PyInstaller çıktısı (dist/backend/wiretap-backend)
   PeakGuard-Setup.exe       ← (isteğe bağlı) electron-builder NSIS arayüz kurulumu
@@ -49,6 +50,43 @@ API yalnızca `127.0.0.1` üzerinde dinler.
   `{"source": "peakguard", "type": "heartbeat", "version", "hostname", "os", "ts", "uptime_s", "capture_running"}`
 
 Paket içeriği ve trafik dökümü gönderilmez.
+
+## USB bellek ve Microsoft Defender
+
+PeakGuard dosya taramaz; dosyalar Microsoft Defender'ın işidir. PeakGuard ikisini birleştirir:
+
+| Olay | Alarm | NOC'a gider mi |
+|---|---|---|
+| Defender gerçek zamanlı koruması kapalı | `DEFENDER_DISABLED` (kritik) | Evet |
+| Defender imzaları 3 günden eski | `DEFENDER_OUTDATED` (uyarı) | Evet |
+| Defender bir zararlı buldu (olay 1116) | `DEFENDER_THREAT` (kritik) | Evet |
+| Zararlı USB bellekte | `USB_THREAT` (kritik) | Evet |
+| USB bellek takıldı → Defender ile hemen taranır | `USB_INSERTED` (bilgi) | Hayır, yalnız yerel |
+
+Başka bir antivirüs kuruluysa Defender pasif moddadır; bu bir arıza sayılmaz, alarm üretilmez.
+Kurulum ayrıca AutoRun'ı kapatır ve Defender'ın çıkarılabilir sürücü taramasını açar
+(`-SkipUsbHardening` ile atlanır).
+
+E-posta ekleri de aynı yoldan yakalanır: Defender ek dosyayı bulduğunda `DEFENDER_THREAT` gelir.
+
+## DNS filtresi (2. aşama, oltalama)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Set-PeakGuardDns.ps1 -Enable    # aç
+powershell -ExecutionPolicy Bypass -File .\Set-PeakGuardDns.ps1 -Revert    # geri al
+```
+
+- PeakGuard'ın DNS güvenlik duvarı `127.0.0.1:53`'te açılır: oltalama (OpenPhish) ve zararlı
+  alan adı (NetAPI) listeleri, üst sunucu şifreli Quad9.
+- Etkin fiziksel bağdaştırıcıların DNS'i `127.0.0.1` + önceki sunucu (yoksa `9.9.9.9`) olur.
+  İkinci sunucu bilinçli bir yedektir: servis durursa internet kesilmez, yalnız süzme durur
+  (NOC'ta zaten "Sinyal kesildi" alarmı açılır).
+- Engellenen oltalama/zararlı alan adı NOC'a `DNS_BLOCKED` (uyarı) olarak gider; aynı alan adı
+  10 dakikada bir kez. Reklam/sosyal medya engelleri alarm üretmez.
+- Önceki ayarlar `%ProgramData%\PeakGuard\dns-backup.json` dosyasına bir kez yazılır.
+- Kurulumla birlikte açmak için: `Install-PeakGuard.ps1 ... -EnableDnsFilter`.
+- Ofiste MikroTik zaten NextDNS ile süzüyorsa bu adım en çok **ofis dışına çıkan dizüstü
+  bilgisayarlar** için değerlidir.
 
 ## Aşamalar
 

@@ -36,11 +36,19 @@ param(
     [int]$Port = 8000,
     # İsteğe bağlı: masaüstü arayüzü kurulumu (electron-builder NSIS .exe).
     # Verilirse sessizce (/S) kurulur; arayüz servise salt okunur bağlanır.
-    [string]$UiInstaller = ''
+    [string]$UiInstaller = '',
+    # USB sıkılaştırma (AutoRun kapalı, Defender çıkarılabilir sürücü taraması açık) varsayılan uygulanır.
+    [switch]$SkipUsbHardening,
+    # 2. aşama: DNS filtresini de aç (Set-PeakGuardDns.ps1 -Enable). Önce 1–2 hafta izleme önerilir.
+    [switch]$EnableDnsFilter
 )
 $ErrorActionPreference = 'Stop'
 
 function Fail($msg) { Write-Host "HATA / ERROR: $msg" -ForegroundColor Red; exit 1 }
+function Write-Utf8NoBom([string]$path, [string]$text) {
+    # Windows PowerShell 5.1 "-Encoding UTF8" BOM ekler; PeakGuard'ın TOML okuyucusu için BOM'suz yazılır.
+    [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false))
+}
 
 # 0) Yönetici kontrolü / admin check
 $isAdmin = ([Security.Principal.WindowsPrincipal] `
@@ -90,8 +98,7 @@ function Lock-Down($path) {
 
 # 5) Yönetilen yapılandırma / managed config
 $cfgPath = Join-Path $ConfigDir 'peakguard.toml'
-(Get-Content -Raw -Encoding UTF8 $ConfigTemplate).Replace('__DEVICE_URL__', $DeviceUrl) |
-    Set-Content -Encoding UTF8 -Path $cfgPath
+Write-Utf8NoBom $cfgPath ((Get-Content -Raw -Encoding UTF8 $ConfigTemplate).Replace('__DEVICE_URL__', $DeviceUrl))
 Lock-Down $ConfigDir          # klasör + içindekiler (veri, token, ayar)
 
 # 6) API jetonu — kayıtta değil, kilitli dosyada / API token in a locked file
@@ -151,11 +158,31 @@ Register-ScheduledTask -TaskName 'PeakGuard' -Action $action -Trigger $trigger `
     -Description 'PeakGuard — Olympeak uç nokta güvenliği (Wiretap tabanlı)' | Out-Null
 Start-ScheduledTask -TaskName 'PeakGuard'
 
+# 7b) USB sıkılaştırma / USB hardening
+#     - AutoRun/AutoPlay tüm sürücü türlerinde kapalı (USB'den kendiliğinden çalışan zararlıya karşı)
+#     - Defender çıkarılabilir sürücüleri de tarasın; PeakGuard takılan belleği ayrıca hemen taratır
+if (-not $SkipUsbHardening) {
+    $pol = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+    New-Item -Path $pol -Force | Out-Null
+    Set-ItemProperty -Path $pol -Name NoDriveTypeAutoRun -Type DWord -Value 255
+    Set-ItemProperty -Path $pol -Name NoAutorun -Type DWord -Value 1
+    try { Set-MpPreference -DisableRemovableDriveScanning $false -ErrorAction Stop }
+    catch { Write-Host '  Uyarı: Defender ayarı yapılamadı (başka bir antivirüs etkin olabilir).' -ForegroundColor Yellow }
+    Write-Host '  USB: AutoRun kapalı, Defender çıkarılabilir sürücü taraması açık.'
+}
+
 # 8) İsteğe bağlı masaüstü arayüzü / optional desktop UI
 if ($UiInstaller) {
     if (-not (Test-Path $UiInstaller)) { Fail "Arayüz kurulum dosyası bulunamadı: $UiInstaller" }
     Start-Process -FilePath $UiInstaller -ArgumentList '/S', '/allusers' -Wait
     Write-Host '  Masaüstü arayüzü kuruldu (servise salt okunur bağlanır).'
+}
+
+# 9) İsteğe bağlı DNS filtresi (2. aşama) / optional DNS filter
+if ($EnableDnsFilter) {
+    $dnsScript = Join-Path $PSScriptRoot 'Set-PeakGuardDns.ps1'
+    if (-not (Test-Path $dnsScript)) { Fail "Bulunamadı: $dnsScript" }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $dnsScript -Enable -ConfigDir $ConfigDir
 }
 
 Write-Host ''

@@ -238,3 +238,30 @@ def test_saved_retired_category_is_dropped_not_migrated(monkeypatch, tmp_path):
     res = fw.refresh_lists()
     assert calls == []
     assert res == {"report": {}, "domains_loaded": 0}
+
+
+# ── PeakGuard: block hook → NOC alerts / engelleme kancası ───────────────────
+
+def test_on_block_hook_called_and_never_breaks_answer(tmp_path):
+    import asyncio
+    from detection.dnsfw import DnsFirewall
+    fw = DnsFirewall(tmp_path)
+    fw.filter.add("evil-phish.example", "phishing_openphish")
+    seen = []
+    fw.on_block = lambda d, c: seen.append((d, c))
+
+    class T:
+        sent = []
+        def sendto(self, data, addr):
+            self.sent.append(data)
+
+    # minimal A query for evil-phish.example
+    name = b"".join(bytes([len(p)]) + p for p in b"evil-phish.example".split(b".")) + b"\x00"
+    q = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + name + b"\x00\x01\x00\x01"
+    t = T()
+    asyncio.run(fw.handle_query(q, ("127.0.0.1", 5000), t))
+    assert seen == [("evil-phish.example", "phishing_openphish")]
+    assert len(t.sent) == 1
+    fw.on_block = lambda d, c: (_ for _ in ()).throw(RuntimeError("boom"))
+    asyncio.run(fw.handle_query(q, ("127.0.0.1", 5000), t))
+    assert len(t.sent) == 2           # EN: a failing hook never drops the answer

@@ -115,6 +115,7 @@ from detection.aiwatch import AiWatch
 from detection.anomaly import Alert, AnomalyDetector
 from detection.autorespond import AutoResponder
 from detection.canary import CanaryWatch, HoneyPorts
+from detection.defender import DefenderWatch
 from detection.customrules import CustomRules
 from detection.deepinspect import DeepInspector, suspicious_module_paths
 from detection.dnsfw import DnsFirewall
@@ -201,6 +202,9 @@ scwatch = SupplyChainWatch()         # EN: install-time governance / FR: gouvern
 noc_heartbeat = NocHeartbeat(
     capture_running=lambda: bool(_sniffer is not None
                                  and getattr(_sniffer, "_running", False)))
+# PeakGuard: Microsoft Defender health + detections, USB stick scan (Windows).
+# TR: Defender durumu ve tespitleri, takılan USB belleğin taranması (Windows).
+defenderw = DefenderWatch()
 canary = CanaryWatch()               # EN: ransomware tripwires / FR: pièges ransomware
 honeyports = HoneyPorts()            # EN: LAN scan tripwires / FR: pièges scans LAN
 autoresponder = AutoResponder(fw)    # EN: act on critical alerts / FR: agir sur les critiques
@@ -235,6 +239,11 @@ def _security_alert(alert: dict) -> None:
         db.log_alert(ad)
         detector.history.append(ad)
         asyncio.ensure_future(broadcast({"type": "alert", "alert": ad}))
+        # PeakGuard: module alerts (ransomware canary, honeyports, persistence,
+        # Defender/USB, DNS firewall) must reach the NOC webhook too — before
+        # this they were stored and shown locally only.
+        # TR: modül alarmları da NOC webhook'una gider (önceden yalnız yerelde kalıyordu).
+        asyncio.ensure_future(_notify(ad))
         kc2 = killchain.observe(alert["type"], alert["severity"],
                                 alert.get("details") or {}, None,
                                 alert.get("message", ""))
@@ -244,6 +253,7 @@ def _security_alert(alert: dict) -> None:
             kad2 = ka2.to_dict()
             db.log_alert(kad2)
             asyncio.ensure_future(broadcast({"type": "alert", "alert": kad2}))
+            asyncio.ensure_future(_notify(kad2))
         for rec in autoresponder.observe(alert["type"], alert["severity"],
                                          (alert.get("details") or {}).get("pid")):
             act = Alert(type="AUTORESPOND",
@@ -254,7 +264,33 @@ def _security_alert(alert: dict) -> None:
             actd = act.to_dict()
             db.log_alert(actd)
             asyncio.ensure_future(broadcast({"type": "alert", "alert": actd}))
+            asyncio.ensure_future(_notify(actd))
     _loop.call_soon_threadsafe(_go)
+
+
+# PeakGuard: DNS firewall blocks in SECURITY categories become alerts (and so
+# reach the NOC). Ads/trackers/social/adult blocks stay counters only — they
+# are policy, not incidents. One alert per domain per 10 minutes.
+# TR: Güvenlik kategorisindeki DNS engelleri alarm olur; reklam/sosyal vb. olmaz.
+_DNS_ALERT_CATEGORIES = {"malicious_netapi", "phishing_openphish", "fakenews_crypto"}
+_DNS_ALERT_COOLDOWN_S = 600
+_dns_alerted: dict[str, float] = {}
+
+
+def _dns_block_alert(domain: str, category: str) -> None:
+    if category not in _DNS_ALERT_CATEGORIES:
+        return
+    now = time.time()
+    if now - _dns_alerted.get(domain, 0.0) < _DNS_ALERT_COOLDOWN_S:
+        return
+    _dns_alerted[domain] = now
+    if len(_dns_alerted) > 2000:
+        for k, _ in sorted(_dns_alerted.items(), key=lambda kv: kv[1])[:1000]:
+            _dns_alerted.pop(k, None)
+    kind = "phishing" if category == "phishing_openphish" else "malicious"
+    _security_alert({"type": "DNS_BLOCKED", "severity": "warning",
+                     "message": f"Blocked {kind} domain: {domain}",
+                     "details": {"host": domain, "category": category}})
 
 
 def _ask_notify(ctx: dict) -> None:
@@ -2351,6 +2387,10 @@ def _load_settings() -> None:
                             actions=db.get_setting("autorespond_actions", {}) or {})
     canary.on_alert = _security_alert
     honeyports.on_alert = _security_alert
+    defenderw.on_alert = _security_alert
+    defenderw.configure(bool(db.get_setting("defender_watch", True)),
+                        bool(db.get_setting("usb_scan", True)))
+    dnsfw.on_block = _dns_block_alert
     if db.get_setting("canary_enabled", True):
         canary.start()
     if secretwatch.enabled:
@@ -2734,6 +2774,9 @@ async def post_settings(body: SettingsBody) -> dict:
             ask_mode.configure(
                 timeout=db.get_setting("ask_timeout", 15),
                 failopen=bool(db.get_setting("ask_failopen", False)))
+        if key in ("defender_watch", "usb_scan"):
+            defenderw.configure(bool(db.get_setting("defender_watch", True)),
+                                bool(db.get_setting("usb_scan", True)))
         if key == "kill_switch_enabled":
             # EN: Live toggle — UPLOAD_SPIKE stops alerting only and
             #     installs a real firewall block on the remote IP.
@@ -3778,6 +3821,12 @@ async def session_info(request: Request) -> dict:
 async def noc_heartbeat_status() -> dict:
     """EN: NOC heartbeat state (URL never echoed). / TR: NOC sinyal durumu."""
     return noc_heartbeat.status()
+
+
+@app.get("/defender", dependencies=_AUTH)
+async def defender_status() -> dict:
+    """EN: Defender/USB watch state. / TR: Defender/USB izleme durumu."""
+    return defenderw.status()
 
 
 @app.get("/canary", dependencies=_AUTH)
