@@ -117,7 +117,8 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'push'
+    # Bir platform (ör. kuyrukta kalan macOS) düşse bile hazır olan kurulum dosyaları yayımlansın.
+    if: ${{ always() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -127,6 +128,7 @@ jobs:
           name: PeakGuard ${{ github.ref_name }}
           prerelease: true
           files: out/*
+          fail_on_unmatched_files: false
           body: |
             PeakGuard — Olympeak uç nokta koruması (aiXis Wiretap tabanlı, AGPL-3.0).
 
