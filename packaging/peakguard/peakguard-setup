@@ -1,3 +1,3 @@
 #!/bin/sh
 # PeakGuard'ı NOC'a bağlar / yeniden yapılandırır: sudo peakguard-setup "<cihaz adresi>"
-exec sh /opt/peakguard/setup/install-peakguard.sh "$@"
+exec sh /opt/peakguard/setup/install-peakguard.sh --packaged "$@"

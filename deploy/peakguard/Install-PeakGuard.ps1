@@ -33,7 +33,8 @@ param(
     [string]$ConfigTemplate = (Join-Path $PSScriptRoot 'peakguard.toml'),
     [string]$InstallDir = "$env:ProgramFiles\PeakGuard",
     [string]$ConfigDir  = "$env:ProgramData\PeakGuard",
-    [int]$Port = 8000,
+    # 8000 yerine nadir bir port: POS/PMS/yerel web sunucularıyla çakışmasın (arayüz portu service.json'dan okur)
+    [int]$Port = 47811,
     # İsteğe bağlı: masaüstü arayüzü kurulumu (electron-builder NSIS .exe).
     # Verilirse sessizce (/S) kurulur; arayüz servise salt okunur bağlanır.
     # Verilmezse kurulum klasöründe PeakGuard-Setup*.exe aranır.

@@ -18,10 +18,12 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEVICE_URL="${PEAKGUARD_DEVICE_URL:-}"
 UI_FILE=""
-PORT=8000
+PORT=47811   # yaygın 8000 yerine: POS/PMS/yerel web sunucularıyla çakışmasın
 # --packaged: .deb/.rpm kurulum betiğinden çağrıldı — bağımlılıkları paket yöneticisi kurdu,
 # backend zaten yerinde; adres yoksa paket kurulumunu bozmadan talimat verip çıkar.
 PACKAGED=0
+# --no-prompt: asla soru sorma (paket kurulum betiği; apt sahte terminal verdiği için soru kurulumu kilitlerdi)
+NOPROMPT=0
 
 if [ -t 1 ]; then R='\033[31m'; G='\033[32m'; Y='\033[33m'; N='\033[0m'; else R=''; G=''; Y=''; N=''; fi
 fail() { printf "${R}HATA / ERROR: %s${N}\n" "$1" >&2; exit 1; }
@@ -32,8 +34,9 @@ warn() { printf "${Y}%s${N}\n" "$1"; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --ui)   UI_FILE="${2:-}"; shift 2 ;;
-    --port) PORT="${2:-8000}"; shift 2 ;;
+    --port) PORT="${2:-47811}"; shift 2 ;;
     --packaged) PACKAGED=1; shift ;;
+    --no-prompt) NOPROMPT=1; shift ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *)      DEVICE_URL="$1"; shift ;;
   esac
@@ -62,7 +65,7 @@ if [ -z "$DEVICE_URL" ] && [ -f "$CFG" ]; then
   DEVICE_URL=$(sed -n 's|^noc_heartbeat_url *= *"\(.*\)/heartbeat".*|\1|p' "$CFG" | head -n 1)
   [ -n "$DEVICE_URL" ] && info "Önceki kurulumun cihaz adresi kullanılıyor."
 fi
-if [ -z "$DEVICE_URL" ] && ! { [ -r /dev/tty ] && (: </dev/tty) 2>/dev/null; }; then
+if [ -z "$DEVICE_URL" ] && { [ "$NOPROMPT" = 1 ] || ! { [ -r /dev/tty ] && (: </dev/tty) 2>/dev/null; }; }; then
   if [ "$PACKAGED" = 1 ]; then
     info "PeakGuard dosyaları kuruldu. NOC'a bağlamak için:  sudo peakguard-setup \"<cihaz adresi>\""
     exit 0
