@@ -5,31 +5,70 @@ PeakGuard, Olympeak'in [Wiretap](https://github.com/aixisstudio/Wiretap) fork'ud
 analiz eder, uyarı/kritik alarmları ve birkaç dakikada bir "çalışıyorum" sinyalini
 Olympeak NOC'a gönderir.
 
-## Kurulum paketinin içeriği
+## Kurulum dosyaları
+
+Kurulum dosyalarını GitHub Actions üretir (`.github/workflows/peakguard.yml`):
+`peakguard-v1.10.0` gibi bir etiket gönderin, dosyalar Release'e eklenir.
+
+| Sistem | Dosya | Otomatik kurulan bileşenler |
+|---|---|---|
+| Windows 10/11 | `PeakGuard-Setup-<sürüm>-windows-x64.exe` | Npcap (npcap.com'dan indirilir, imzası doğrulanır, kurulum penceresi açılır) |
+| macOS (Apple Silicon) | `PeakGuard-<sürüm>-macos.dmg` | Gerekmez (libpcap macOS ile gelir) |
+| Linux (Debian/Ubuntu) | `peakguard_<sürüm>-1_amd64.deb` | libpcap, ca-certificates, curl (apt) |
+| Linux (RHEL/Fedora/openSUSE) | `peakguard-<sürüm>-1.x86_64.rpm` | libpcap, ca-certificates, curl (dnf/yum/zypper) |
+
+Cihaz adresi: NOC panelinde **Güvenlik Olayları › Uç cihazlar › Uç cihaz ekle**.
+
+### Windows
+
+1. `PeakGuard-Setup-….exe`'ye çift tıklayın (yönetici izni istenir).
+2. Cihaz adresini yapıştırın. Oltalama süzgecini şimdilik kapalı bırakın.
+3. Npcap kurulu değilse indirilir ve kurulum penceresi açılır: **I Agree › Install › Finish**.
+   (Ücretsiz Npcap'te sessiz kurulum yoktur; bu tek tıklık adım lisans gereğidir.)
+4. Kurulum biter; masaüstü arayüzü de kurulur ve servise salt okunur bağlanır.
+
+Toplu dağıtım (GPO/Intune/RMM):
 
 ```
-PeakGuard-Kurulum\
-  Install-PeakGuard.ps1     ← bu klasördeki betik
-  Set-PeakGuardDns.ps1      ← DNS filtresini açar / geri alır (2. aşama)
-  peakguard.toml            ← packaging/peakguard.toml (şablon)
-  wiretap-backend\          ← PyInstaller çıktısı (dist/backend/wiretap-backend)
-  PeakGuard-Setup.exe       ← (isteğe bağlı) electron-builder NSIS arayüz kurulumu
+PeakGuard-Setup-<sürüm>-windows-x64.exe /VERYSILENT /DEVICEURL="https://noc.olympeak.com.tr/api/guard/pg_…"
+  /DNSFILTER=1                 oltalama süzgecini de aç (2. aşama)
+  /NPCAP="C:\yol\npcap-oem.exe" Npcap OEM lisansınız varsa: tamamen sessiz kurulum
 ```
 
-## Teknisyen adımları
+Güncelleme: yeni `.exe`'yi çalıştırın; önceki cihaz adresi kendiliğinden kullanılır.
+Kaldırma: Ayarlar › Uygulamalar › PeakGuard (servis durur, DNS ayarı geri alınır, ayarlar silinir).
 
-1. Bilgisayara **Npcap** kurun (npcap.com, "WinPcap API-compatible mode" işaretli).
-   Npcap'in lisansı paketle birlikte dağıtılmasına izin vermez.
-2. NOC panelinde ilgili çalışma alanı → lokasyon → **Uç cihaz ekle** ile bu
-   bilgisayara özel adresi alın (`https://noc.olympeak.com.tr/api/guard/pg_…`).
-3. Yönetici PowerShell'de:
+### macOS
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\Install-PeakGuard.ps1 `
-       -DeviceUrl "https://noc.olympeak.com.tr/api/guard/pg_XXXXXXXX"
-   ```
+1. DMG'yi açın, **PeakGuard Kurulum**'a sağ tık › **Aç** (imzasız olduğu için ilk seferde gerekir).
+2. Cihaz adresini yapıştırın, Mac parolanızı girin.
+3. Servis LaunchDaemon olarak kurulur; masaüstü arayüzü /Applications'a eklenir.
 
-4. Birkaç dakika içinde bilgisayar NOC'ta "çevrimiçi" görünür.
+Kaldırma: `sudo sh "/Library/Application Support/PeakGuard/app/uninstall-peakguard.sh"`
+
+### Linux
+
+```bash
+sudo PEAKGUARD_DEVICE_URL="https://noc.olympeak.com.tr/api/guard/pg_…" apt install ./peakguard_<sürüm>-1_amd64.deb
+sudo PEAKGUARD_DEVICE_URL="https://noc.olympeak.com.tr/api/guard/pg_…" dnf install ./peakguard-<sürüm>-1.x86_64.rpm
+```
+
+Adres verilmezse paket yine kurulur; sonra `sudo peakguard-setup "<cihaz adresi>"`.
+Güncellemede önceki adres korunur. Kaldırma: `sudo apt remove peakguard` / `sudo dnf remove peakguard`.
+Masaüstü arayüzü isteğe bağlı: `PeakGuard-UI-*.AppImage` ya da `peakguard-ui` paketi.
+
+### Betiklerle kurulum (paket olmadan)
+
+Kurulum dosyası yoksa aynı işi betikler yapar:
+Windows `PeakGuard-Kur.cmd` (çift tık), macOS `PeakGuard-Kur.command` (çift tık),
+Linux `sudo ./install-peakguard.sh "<adres>"` — yanında `wiretap-backend/` ve `peakguard.toml` olmalı.
+
+## Npcap lisansı (önemli)
+
+Ücretsiz Npcap bir kuruluşta **en fazla 5 bilgisayarda** kullanılabilir ve başkasına dağıtılamaz
+(PeakGuard bu yüzden Npcap'i paketlemez, kurulumda npcap.com'dan indirtir). 5'ten fazla bilgisayarlı
+müşterilerde ya da sessiz toplu kurulum için **Npcap OEM** lisansı gerekir; OEM kurulum dosyası
+`/NPCAP=` ile verilirse tamamen sessiz kurulur.
 
 ## Ne kurulur
 

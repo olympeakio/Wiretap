@@ -1,0 +1,140 @@
+# PeakGuard — Windows .exe, macOS .dmg, Linux .deb/.rpm kurulum dosyaları
+#
+# TR: "peakguard-v1.10.0" gibi bir etiket gönderildiğinde (ya da Actions sekmesinden elle)
+#     üç işletim sisteminde paralel derler ve GitHub Release'e ekler:
+#       PeakGuard-Setup-<sürüm>-windows-x64.exe   Inno Setup: cihaz adresi sorar, Npcap'i indirip kurdurur
+#       PeakGuard-<sürüm>-macos.dmg               "PeakGuard Kurulum" uygulaması (Apple Silicon)
+#       peakguard_<sürüm>-1_amd64.deb / peakguard-<sürüm>-1.x86_64.rpm
+#                                                 servis paketi; libpcap vb. paket yöneticisi kurar
+#       PeakGuard-UI-*.AppImage / peakguard-ui_*.deb   Linux masaüstü arayüzü (isteğe bağlı)
+#     Wiretap'in kendi "v*" yayın akışlarını tetiklememek için etiket öneki "peakguard-v".
+#     İmzasız: Windows'ta SmartScreen, macOS'ta Gatekeeper uyarısı çıkar (sağ tık > Aç).
+
+name: peakguard-release
+
+on:
+  push:
+    tags: ["peakguard-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Sürüm (ör. 1.10.0) — elle çalıştırmada Release oluşturulmaz, dosyalar artifact olur"
+        required: true
+        default: "1.10.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-22.04: daha eski glibc → paket 22.04 ve üzerinde çalışır
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sürüm
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then V="${{ inputs.version }}"; else V="${GITHUB_REF_NAME#peakguard-v}"; fi
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+
+      - name: Arayüz (frontend) derle
+        run: cd frontend && npm ci && npm run build
+
+      - name: Backend (PyInstaller, onedir)
+        shell: bash
+        run: |
+          pip install -r backend/requirements.txt pyinstaller
+          cd backend && pyinstaller backend.spec --distpath ../dist/backend
+          mkdir -p ../dist/backend/wiretap-backend/frontend_dist
+          cp -r ../frontend/dist/. ../dist/backend/wiretap-backend/frontend_dist/
+
+      - name: Masaüstü arayüzü (Electron)
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          cd electron
+          npm ci
+          npm version "${{ steps.ver.outputs.v }}" --no-git-tag-version --allow-same-version
+          case "${{ runner.os }}" in
+            Windows) npm run build ;;
+            macOS)   npm run build:mac ;;
+            Linux)   npx electron-builder --linux AppImage deb --x64 --publish never ;;
+          esac
+          mkdir -p ../dist/ui
+          case "${{ runner.os }}" in
+            Windows) cp ../dist/installer/*Setup*.exe ../dist/ui/PeakGuard-UI-Setup.exe ;;
+            macOS)   cp ../dist/installer/*.zip ../dist/ui/PeakGuard.zip ;;
+            Linux)   for f in ../dist/installer/*.AppImage ../dist/installer/*.deb; do cp "$f" ../dist/ui/; done ;;
+          esac
+          rm -rf ../dist/installer
+
+      # ---------------- Windows: .exe ----------------
+      - name: Windows kurulum dosyası (Inno Setup)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\iscc.exe" "/DMyAppVersion=${{ steps.ver.outputs.v }}" "installer\peakguard.iss"
+          Get-ChildItem dist\installer
+
+      # ---------------- macOS: .dmg ----------------
+      - name: macOS DMG
+        if: runner.os == 'macOS'
+        run: sh deploy/peakguard/macos/build-dmg.sh "${{ steps.ver.outputs.v }}" "$PWD/dist/backend/wiretap-backend" "$PWD/dist/ui/PeakGuard.zip"
+
+      # ---------------- Linux: .deb + .rpm ----------------
+      - name: Linux paketleri (nfpm)
+        if: runner.os == 'Linux'
+        run: |
+          curl -sfL "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz" | sudo tar -xz -C /usr/local/bin nfpm
+          sed -i "s/^version:.*/version: \"${{ steps.ver.outputs.v }}\"/" packaging/peakguard/nfpm.yaml
+          mkdir -p dist/installer
+          nfpm package -f packaging/peakguard/nfpm.yaml -p deb -t dist/installer/
+          nfpm package -f packaging/peakguard/nfpm.yaml -p rpm -t dist/installer/
+          for f in dist/ui/*; do cp "$f" "dist/installer/$(basename "$f" | sed 's/^PeakGuard/PeakGuard-UI/')"; done
+          ls -la dist/installer
+
+      - name: SHA256
+        shell: bash
+        run: cd dist/installer && for f in *; do (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") >> "SHA256-${{ runner.os }}.txt"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peakguard-${{ runner.os }}
+          path: dist/installer/*
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: PeakGuard ${{ github.ref_name }}
+          prerelease: true
+          files: out/*
+          body: |
+            PeakGuard — Olympeak uç nokta koruması (aiXis Wiretap tabanlı, AGPL-3.0).
+
+            | Sistem | Dosya | Kurulum |
+            |---|---|---|
+            | Windows | `PeakGuard-Setup-*-windows-x64.exe` | Çift tıklayın, cihaz adresini yapıştırın. Npcap yoksa indirilir, kurulum penceresinde Install'a basın. Toplu: `/VERYSILENT /DEVICEURL="…"` |
+            | macOS (Apple Silicon) | `PeakGuard-*-macos.dmg` | DMG'yi açın, "PeakGuard Kurulum"a sağ tık › Aç, adresi yapıştırın. |
+            | Linux (deb) | `peakguard_*_amd64.deb` | `sudo PEAKGUARD_DEVICE_URL="…" apt install ./peakguard_*_amd64.deb` |
+            | Linux (rpm) | `peakguard-*.x86_64.rpm` | `sudo PEAKGUARD_DEVICE_URL="…" dnf install ./peakguard-*.x86_64.rpm` |
+
+            Cihaz adresi: NOC › Güvenlik Olayları › Uç cihazlar › Uç cihaz ekle.

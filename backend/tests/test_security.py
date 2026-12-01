@@ -161,3 +161,16 @@ def test_viewer_token_file_loading(tmp_path, monkeypatch):
     assert sec._load_viewer_token() == ""
     f.write_text(API_TOKEN)                 # EN: must never equal the master
     assert sec._load_viewer_token() == ""
+
+
+def test_viewer_settings_redaction():
+    """EN: The viewer never sees NOC device URLs (endpoint token) or 3rd-party
+    keys. / TR: Görüntüleyici cihaz adresini ve anahtarları göremez."""
+    from api.main import redact_settings_for_viewer
+    r = redact_settings_for_viewer({
+        "webhook_url": "https://noc/api/guard/pg_x/alert", "noc_heartbeat_url": "https://noc/api/guard/pg_x/heartbeat",
+        "ti_api_key": "k", "ti_feeds": [{"auth_key": "a"}], "some_token": "t", "kill_switch_enabled": False,
+        "webhook_enabled": True, "telegram_chat_id": ""})
+    assert r["webhook_url"] == r["noc_heartbeat_url"] == r["ti_api_key"] == r["ti_feeds"] == r["some_token"] == "***"
+    assert r["kill_switch_enabled"] is False and r["webhook_enabled"] is True
+    assert r["telegram_chat_id"] == ""

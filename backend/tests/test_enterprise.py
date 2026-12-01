@@ -544,3 +544,15 @@ def test_peakguard_dns_block_cycles_keep_toml_valid():
         assert cfg["webhook_url"].endswith("/alert")
     assert cfg["dnsfw_enabled"] is True and cfg["dnsfw_bind_port"] == 53
     assert t.count("dnsfw_enabled") == 1
+
+
+def test_peakguard_powershell_scripts_have_utf8_bom():
+    """EN: Windows PowerShell 5.1 reads BOM-less scripts in the ANSI code page;
+    the UTF-8 bytes of "—" contain 0x94 (a smart quote there) and break parsing.
+    TR: PowerShell 5.1 BOM'suz betiği yerel kod sayfasıyla okur; Türkçe/— bozulur."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    files = list((root / "deploy" / "peakguard").glob("*.ps1")) + [root / "installer" / "peakguard.iss"]
+    assert files
+    for f in files:
+        assert f.read_bytes().startswith(b"\xef\xbb\xbf"), f"{f.name}: UTF-8 BOM eksik"

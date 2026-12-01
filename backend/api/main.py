@@ -2709,11 +2709,34 @@ async def get_media() -> dict:
     FR: Usage actuel micro/caméra (+ drapeau supported)."""
     return _media_state
 
+# PeakGuard: keys the read-only viewer (front-desk UI, readable by every local
+# user) must never see — the NOC device URLs carry the endpoint token, the
+# others are third-party credentials. TR: görüntüleyiciden gizlenen ayarlar.
+_VIEWER_HIDDEN_SETTINGS = {"webhook_url", "noc_heartbeat_url", "telegram_chat_id",
+                           "ti_api_key", "ti_feeds", "syslog_addr", "gossip_peers",
+                           "dnsfw_upstream_custom", "slm_endpoint"}
+
+
+def redact_settings_for_viewer(settings: dict) -> dict:
+    """EN: Hidden keys → "***" (presence stays visible, value does not); also
+    any key that looks like a secret. / TR: Gizli anahtarlar "***" olur."""
+    out = {}
+    for k, v in settings.items():
+        secretish = k in _VIEWER_HIDDEN_SETTINGS or any(t in k.lower() for t in ("token", "secret", "password", "api_key", "auth_key"))
+        out[k] = ("***" if v else v) if secretish else v
+    return out
+
+
 @app.get("/settings", dependencies=_AUTH)
-async def get_settings() -> dict:
-    """EN: All persisted settings. / FR: Tous les réglages persistés."""
+async def get_settings(request: Request) -> dict:
+    """EN: All persisted settings (secrets redacted for the read-only viewer).
+    FR: Tous les réglages persistés."""
+    from api.security import token_role
     loop = asyncio.get_running_loop()
-    return {"settings": await loop.run_in_executor(None, db.all_settings)}
+    settings = await loop.run_in_executor(None, db.all_settings)
+    if token_role(request.headers.get("x-wiretap-token")) == "viewer":
+        settings = redact_settings_for_viewer(settings)
+    return {"settings": settings}
 
 @app.post("/settings", dependencies=_AUTH)
 async def post_settings(body: SettingsBody) -> dict:

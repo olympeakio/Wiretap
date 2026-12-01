@@ -1,5 +1,5 @@
 {
-  "name": "peakguard",
+  "name": "peakguard-ui",
   "version": "1.10.0",
   "description": "PeakGuard — Olympeak uç nokta güvenliği (Wiretap tabanlı, AGPL-3.0)",
   "main": "main.js",
@@ -52,7 +52,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "PeakGuard"
+      "shortcutName": "PeakGuard",
+      "perMachine": true
     },
     "mac": {
       "target": [

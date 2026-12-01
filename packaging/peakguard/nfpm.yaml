@@ -1,0 +1,52 @@
+# PeakGuard Linux paketleri (.deb + .rpm) — servis (backend) paketi.
+#   nfpm package -f packaging/peakguard/nfpm.yaml -p deb|rpm
+# Bağımlılıkları (libpcap, ca-certificates, curl) paket yöneticisi kendiliğinden kurar:
+#   sudo PEAKGUARD_DEVICE_URL="https://noc.olympeak.com.tr/api/guard/pg_..." apt install ./peakguard_<sürüm>_amd64.deb
+#   sudo PEAKGUARD_DEVICE_URL="..." dnf install ./peakguard-<sürüm>.x86_64.rpm
+# Adres verilmezse paket kurulur; sonra: sudo peakguard-setup "<cihaz adresi>"
+name: peakguard
+arch: amd64
+platform: linux
+version: "0.0.0"
+release: 1
+section: net
+priority: optional
+maintainer: "Olympeak Bilişim Teknolojileri <info@olympeak.com.tr>"
+description: |
+  PeakGuard — Olympeak uç nokta koruması (aiXis Wiretap tabanlı).
+  Ağ trafiğini yerinde izler, alarmları ve sinyali Olympeak NOC'a gönderir.
+vendor: Olympeak
+homepage: https://olympeak.com.tr
+license: AGPL-3.0-or-later
+contents:
+  - src: dist/backend/wiretap-backend
+    dst: /opt/peakguard/wiretap-backend
+  - src: deploy/peakguard/install-peakguard.sh
+    dst: /opt/peakguard/setup/install-peakguard.sh
+    file_info: { mode: 0755 }
+  - src: deploy/peakguard/uninstall-peakguard.sh
+    dst: /opt/peakguard/setup/uninstall-peakguard.sh
+    file_info: { mode: 0755 }
+  - src: packaging/peakguard.toml
+    dst: /opt/peakguard/setup/peakguard.toml
+  - src: packaging/peakguard/peakguard-setup
+    dst: /usr/bin/peakguard-setup
+    file_info: { mode: 0755 }
+overrides:
+  deb:
+    depends:
+      - libpcap0.8t64 | libpcap0.8
+      - ca-certificates
+      - curl
+    recommends:
+      - iptables
+  rpm:
+    depends:
+      - libpcap
+      - ca-certificates
+      - curl
+    recommends:
+      - iptables
+scripts:
+  postinstall: packaging/peakguard/postinstall.sh
+  preremove: packaging/peakguard/preremove.sh

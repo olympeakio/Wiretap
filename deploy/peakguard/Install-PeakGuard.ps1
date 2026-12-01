@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     PeakGuard — Olympeak uç nokta kurulumu (Windows, sessiz).
     PeakGuard — Olympeak endpoint install (Windows, silent).
@@ -26,8 +26,8 @@
         -DeviceUrl "https://noc.olympeak.com.tr/api/guard/pg_XXXXXXXX"
 #>
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$DeviceUrl,
+    # NOC'un verdiği cihaz adresi. Verilmezse kurulum sırasında sorulur.
+    [string]$DeviceUrl = '',
     # Derlenmiş backend klasörü (dist\backend\wiretap-backend)
     [string]$BackendDir = (Join-Path $PSScriptRoot 'wiretap-backend'),
     [string]$ConfigTemplate = (Join-Path $PSScriptRoot 'peakguard.toml'),
@@ -36,15 +36,31 @@ param(
     [int]$Port = 8000,
     # İsteğe bağlı: masaüstü arayüzü kurulumu (electron-builder NSIS .exe).
     # Verilirse sessizce (/S) kurulur; arayüz servise salt okunur bağlanır.
+    # Verilmezse kurulum klasöründe PeakGuard-Setup*.exe aranır.
     [string]$UiInstaller = '',
+    # Npcap OEM kurulum dosyası (varsa sessiz kurulur). Yoksa ücretsiz sürüm npcap.com'dan indirilir
+    # ve kurulum penceresi açılır (ücretsiz sürümde sessiz kurulum yoktur).
+    [string]$NpcapInstaller = '',
     # USB sıkılaştırma (AutoRun kapalı, Defender çıkarılabilir sürücü taraması açık) varsayılan uygulanır.
     [switch]$SkipUsbHardening,
     # 2. aşama: DNS filtresini de aç (Set-PeakGuardDns.ps1 -Enable). Önce 1–2 hafta izleme önerilir.
-    [switch]$EnableDnsFilter
+    [switch]$EnableDnsFilter,
+    # Kurulum programı (PeakGuard-Setup.exe) içinden çağrılırken: soru sorma, adres yoksa hata ver.
+    [switch]$NonInteractive,
+    # Kurulum kaydı (destek için). Boşsa %ProgramData%\PeakGuard\install.log — cihaz adresi (jeton)
+    # içerdiği için yapılandırma klasöründe, yalnız SYSTEM + Yöneticiler okuyabilir.
+    [string]$LogPath = ''
 )
 $ErrorActionPreference = 'Stop'
 
-function Fail($msg) { Write-Host "HATA / ERROR: $msg" -ForegroundColor Red; exit 1 }
+New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
+if (-not $LogPath) { $LogPath = Join-Path $ConfigDir 'install.log' }
+try { Start-Transcript -Path $LogPath -Force | Out-Null } catch { }
+function Fail($msg) {
+    Write-Host "HATA / ERROR: $msg" -ForegroundColor Red
+    try { Stop-Transcript | Out-Null } catch { }
+    exit 1
+}
 function Write-Utf8NoBom([string]$path, [string]$text) {
     # Windows PowerShell 5.1 "-Encoding UTF8" BOM ekler; PeakGuard'ın TOML okuyucusu için BOM'suz yazılır.
     [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false))
@@ -58,19 +74,58 @@ if (-not $isAdmin) { Fail 'Bu betik yönetici olarak çalıştırılmalı.' }
 
 # 1) Cihaz adresi doğrulama / device URL validation — https only, no
 #    trailing slash, no quotes (it is written into a TOML string).
-$DeviceUrl = $DeviceUrl.Trim().TrimEnd('/')
-if ($DeviceUrl -notmatch '^https://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]+$') {
-    Fail 'DeviceUrl https:// ile başlamalı ve yalnızca adres karakterleri içermeli.'
+$UrlPattern = '^https://[A-Za-z0-9.\-]+(:\d+)?/[A-Za-z0-9._~/\-]+$'
+if (-not $DeviceUrl -and $NonInteractive) { Fail 'Cihaz adresi verilmedi.' }
+if (-not $DeviceUrl) {
+    Write-Host ''
+    Write-Host 'NOC panelinde Güvenlik Olayları > Uç cihazlar > Uç cihaz ekle ile aldığınız adresi yapıştırın.' -ForegroundColor Cyan
+    $DeviceUrl = Read-Host 'Cihaz adresi'
+}
+$DeviceUrl = $DeviceUrl.Trim().Trim('"').TrimEnd('/')
+if ($DeviceUrl -notmatch $UrlPattern) {
+    Fail 'Cihaz adresi https:// ile başlamalı ve yalnızca adres karakterleri içermeli.'
 }
 
-# 2) Npcap — paketle dağıtılamaz, ayrıca kurulmalı
+# 2) Npcap — PeakGuard ile birlikte dağıtılamaz (lisans). Kurulu değilse:
+#    - OEM kurulum dosyası verildiyse sessiz kurulur;
+#    - yoksa en güncel ücretsiz sürüm npcap.com'dan indirilir ve kurulum penceresi açılır
+#      (ücretsiz sürümde sessiz kurulum yok: teknisyen yalnız "I Agree" / "Install"a basar).
 $npcap = Join-Path $env:SystemRoot 'System32\Npcap\wpcap.dll'
 if (-not (Test-Path $npcap)) {
-    Fail 'Npcap kurulu değil. https://npcap.com adresinden kurun ("WinPcap API-compatible mode" işaretli), sonra bu betiği yeniden çalıştırın.'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    if ($NpcapInstaller -and (Test-Path $NpcapInstaller)) {
+        Write-Host 'Npcap OEM sessiz kuruluyor…'
+        Start-Process -FilePath $NpcapInstaller -ArgumentList '/S', '/winpcap_mode=yes', '/loopback_support=yes' -Wait
+    } else {
+        Write-Host 'Npcap kurulu değil; npcap.com''dan indiriliyor…'
+        $dl = $null
+        try {
+            $page = Invoke-WebRequest -UseBasicParsing -Uri 'https://npcap.com/' -TimeoutSec 30
+            $m = [regex]::Match($page.Content, 'dist/npcap-(\d+\.\d+)\.exe')
+            if ($m.Success) { $dl = "https://npcap.com/dist/npcap-$($m.Groups[1].Value).exe" }
+        } catch { }
+        if (-not $dl) { $dl = 'https://npcap.com/dist/npcap-1.88.exe' }   # bilinen son sürüm (Mayıs 2026)
+        $tmp = Join-Path $env:TEMP ([IO.Path]::GetFileName($dl))
+        try { Invoke-WebRequest -UseBasicParsing -Uri $dl -OutFile $tmp -TimeoutSec 300 }
+        catch { Fail "Npcap indirilemedi ($dl). İnternet bağlantısını kontrol edin ya da npcap.com'dan elle kurun." }
+        $sig = Get-AuthenticodeSignature $tmp
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Insecure\.Com') {
+            Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+            Fail 'İndirilen Npcap dosyasının imzası doğrulanamadı; kurulum durduruldu.'
+        }
+        Write-Host ''
+        Write-Host 'Npcap kurulum penceresi açılıyor. "WinPcap API-compatible mode" işaretli kalsın; I Agree > Install > Finish.' -ForegroundColor Cyan
+        Start-Process -FilePath $tmp -ArgumentList '/winpcap_mode=yes', '/loopback_support=yes' -Wait
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path $npcap)) { Fail 'Npcap kurulmadı. Kurulumu tamamlayıp bu betiği yeniden çalıştırın.' }
+    Write-Host '  Npcap kuruldu.'
 }
 
-$exe = Join-Path $BackendDir 'wiretap-backend.exe'
-if (-not (Test-Path $exe)) { Fail "Backend bulunamadı: $exe" }
+$srcExe = Join-Path $BackendDir 'wiretap-backend.exe'
+if (-not (Test-Path $srcExe)) { Fail "Backend bulunamadı: $srcExe" }
+# Servis HER ZAMAN kurulum klasöründen çalışır (kaynak klasör — ör. İndirilenler — silinebilir).
+$exe = Join-Path $InstallDir 'wiretap-backend.exe'
 if (-not (Test-Path $ConfigTemplate)) { Fail "Şablon bulunamadı: $ConfigTemplate" }
 
 # 3) Varsa eski görevi durdur / stop a previous install
@@ -81,7 +136,10 @@ if (Get-ScheduledTask -TaskName 'PeakGuard' -ErrorAction SilentlyContinue) {
 # 4) Dosyalar / files
 $DataDir = Join-Path $ConfigDir 'data'
 New-Item -ItemType Directory -Force -Path $InstallDir, $ConfigDir, $DataDir | Out-Null
-Copy-Item -Recurse -Force -Path (Join-Path $BackendDir '*') -Destination $InstallDir
+# Kurulum programı dosyaları zaten hedefe açtıysa (kaynak = hedef) kopyalama atlanır.
+$sameDir = ((Resolve-Path $BackendDir).Path.TrimEnd('\') -eq (Resolve-Path $InstallDir).Path.TrimEnd('\'))
+if (-not $sameDir) { Copy-Item -Recurse -Force -Path (Join-Path $BackendDir '*') -Destination $InstallDir }
+if (-not (Test-Path $exe)) { Fail "Backend kurulum klasörüne kopyalanamadı: $exe" }
 
 function Lock-Down($path) {
     # TR: Mirası kes, yalnızca SYSTEM + Yöneticiler tam yetki.
@@ -171,7 +229,11 @@ if (-not $SkipUsbHardening) {
     Write-Host '  USB: AutoRun kapalı, Defender çıkarılabilir sürücü taraması açık.'
 }
 
-# 8) İsteğe bağlı masaüstü arayüzü / optional desktop UI
+# 8) İsteğe bağlı masaüstü arayüzü / optional desktop UI — verilmediyse klasörde aranır
+if (-not $UiInstaller) {
+    $found = Get-ChildItem -Path $PSScriptRoot -Filter 'PeakGuard-Setup*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) { $UiInstaller = $found.FullName }
+}
 if ($UiInstaller) {
     if (-not (Test-Path $UiInstaller)) { Fail "Arayüz kurulum dosyası bulunamadı: $UiInstaller" }
     Start-Process -FilePath $UiInstaller -ArgumentList '/S', '/allusers' -Wait
@@ -185,8 +247,27 @@ if ($EnableDnsFilter) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File $dnsScript -Enable -ConfigDir $ConfigDir
 }
 
+# 10) Doğrulama: servis ayakta mı, NOC'a ulaştı mı? / verify service + NOC link
+Write-Host ''
+Write-Host 'Servis ve NOC bağlantısı kontrol ediliyor…'
+$hdr = @{ 'X-Wiretap-Token' = $viewer }
+$hb = $null
+for ($i = 0; $i -lt 24; $i++) {
+    Start-Sleep -Seconds 5
+    try { $hb = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/noc/heartbeat" -Headers $hdr -TimeoutSec 5 } catch { $hb = $null }
+    if ($hb -and $hb.last_ok) { break }
+}
+if (-not $hb) {
+    Write-Host '  UYARI: PeakGuard servisi yanıt vermedi. Bilgisayarı yeniden başlatıp NOC panelini kontrol edin.' -ForegroundColor Yellow
+} elseif (-not $hb.last_ok) {
+    Write-Host "  UYARI: Servis çalışıyor ama NOC'a ulaşamadı ($($hb.last_error)). Güvenlik duvarı / internet erişimini kontrol edin." -ForegroundColor Yellow
+} else {
+    Write-Host '  NOC bağlantısı tamam.' -ForegroundColor Green
+}
+
 Write-Host ''
 Write-Host 'PeakGuard kuruldu.' -ForegroundColor Green
 Write-Host "  Ayar dosyası : $cfgPath"
 Write-Host "  NOC          : $DeviceUrl"
 Write-Host '  Birkaç dakika içinde NOC panelinde bu bilgisayar "çevrimiçi" görünmelidir.'
+try { Stop-Transcript | Out-Null } catch { }

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     PeakGuard DNS filtresi — aç / geri al (Windows).
     PeakGuard DNS filter — enable / revert (Windows).
