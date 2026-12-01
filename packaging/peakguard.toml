@@ -1,0 +1,41 @@
+# PeakGuard — Olympeak yönetilen uç nokta yapılandırması (1. aşama: "önce izle")
+# PeakGuard — Olympeak managed endpoint config (phase 1: "watch first")
+#
+# Konum / location (yalnızca yönetici yazabilir / admin-writable only):
+#   Windows : %ProgramData%\PeakGuard\peakguard.toml
+#   macOS   : /Library/Application Support/PeakGuard/peakguard.toml
+#   Linux   : /etc/peakguard/peakguard.toml
+#
+# Bu dosyadaki her anahtar, kullanıcının arayüzde yaptığı ayarı her açılışta
+# ezer. __DEVICE_URL__ yer tutucusunu kurulum betiği NOC'tan alınan cihaza
+# özel adresle değiştirir (bkz. deploy/peakguard/Install-PeakGuard.ps1).
+
+# ── NOC bağlantısı / NOC link ────────────────────────────────────────────
+# Uyarı ve kritik alarmlar NOC'a JSON olarak POST edilir.
+webhook_enabled = true
+webhook_url = "__DEVICE_URL__/alert"
+# Birkaç dakikada bir "çalışıyorum" sinyali (çevrimdışı alarmı için).
+noc_heartbeat_url = "__DEVICE_URL__/heartbeat"
+noc_heartbeat_interval = 300
+
+# ── 1. aşama: önce izle, engelleme yok ───────────────────────────────────
+# Flow DNA ilk 1–2 hafta her uygulamanın normal davranışını öğrenir. Bu
+# sürede PMS/POS/muhasebe yazılımları yanlışlıkla kesilmesin diye hiçbir
+# otomatik engelleme açık değildir.
+ask_enabled = false              # bağlantı başına kullanıcıya sorma — kapalı
+kill_switch_enabled = false      # yükleme artışında otomatik IP engeli — kapalı
+autorespond_enabled = false      # kritik alarmda otomatik kilitleme — kapalı
+firewall_lockdown = false
+
+# Salt okunur / zararsız korumalar açık:
+canary_enabled = true            # fidye yazılımı tuzak dosyaları
+integrity_watch = true           # değişen program dosyaları, ad uyuşmazlığı
+honeyports_enabled = false       # 445/3389 gibi portlarla çakışabilir — kapalı
+lan_bind = ""                    # API yalnızca 127.0.0.1 — ağa açılamaz
+
+# ── 2. aşama (öğrenme bittikten sonra NOC'tan açılacak) ──────────────────
+# kill_switch_enabled = true
+# autorespond_enabled = true
+# ti_feeds = [
+#   { preset = "netapi_compromised", action = "block", hours = 12 },
+# ]

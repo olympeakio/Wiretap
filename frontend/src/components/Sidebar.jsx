@@ -129,7 +129,7 @@ export default function Sidebar({ nodes, lanDevices, packets, selected, onClose,
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
           {/* EN: Wiretap mark — the white radar-eye sigil.
               FR: Emblème Wiretap — le sigle radar-œil blanc. */}
-          <img src="./logo.png" alt="Wiretap" style={{ width: 22, height: 22, borderRadius: 5 }} />
+          <img src="./logo.png" alt="PeakGuard" style={{ width: 22, height: 22, borderRadius: 5 }} />
           <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--text)', letterSpacing: 1 }}>{t('app_name')}</span>
         </div>
         <span style={{ fontSize: 10, color: 'var(--text-faint)', letterSpacing: 1 }}>{t('tagline')}</span>

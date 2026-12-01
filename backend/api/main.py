@@ -90,6 +90,7 @@ from pydantic import BaseModel, Field
 
 import demo
 from api.notify import notifier
+from api.heartbeat import NocHeartbeat
 from api.security import ALLOWED_ORIGIN_REGEX, get_token, require_token, ws_authorized
 from capture.ebpf_probe import EbpfProbe
 from capture.media_monitor import MediaMonitor, MediaState
@@ -195,6 +196,11 @@ netprofiler = NetworkProfiler(fw, _platform.system())  # EN: network-aware auto 
 aiwatch = AiWatch()                  # EN: AI traffic governance / FR: gouvernance du trafic IA
 secretwatch = SecretWatch()          # EN: local DLP / FR: DLP local
 scwatch = SupplyChainWatch()         # EN: install-time governance / FR: gouvernance des installs
+# PeakGuard: periodic "alive" beacon to the Olympeak NOC (opt-in, URL-gated).
+# TR: Olympeak NOC'a periyodik "çalışıyorum" sinyali (URL girilmezse kapalı).
+noc_heartbeat = NocHeartbeat(
+    capture_running=lambda: bool(_sniffer is not None
+                                 and getattr(_sniffer, "_running", False)))
 canary = CanaryWatch()               # EN: ransomware tripwires / FR: pièges ransomware
 honeyports = HoneyPorts()            # EN: LAN scan tripwires / FR: pièges scans LAN
 autoresponder = AutoResponder(fw)    # EN: act on critical alerts / FR: agir sur les critiques
@@ -2314,6 +2320,9 @@ def _load_settings() -> None:
                        db.get_setting("syslog_addr", "") or "",
                        db.get_setting("syslog_format", "rfc3164") or "rfc3164",
                        __version__)
+    noc_heartbeat.configure(db.get_setting("noc_heartbeat_url", "") or "",
+                            db.get_setting("noc_heartbeat_interval", 300),
+                            __version__)
     # EN: Opt-in IOC peer sync — explicit peer list only, packs leave only
     #     for operator-listed addresses (detection/gossip.py).
     # FR: Sync IOC entre pairs opt-in — liste explicite seulement.
@@ -2703,6 +2712,10 @@ async def post_settings(body: SettingsBody) -> dict:
                                db.get_setting("syslog_addr", "") or "",
                                db.get_setting("syslog_format", "rfc3164")
                                or "rfc3164", __version__)
+        if key in ("noc_heartbeat_url", "noc_heartbeat_interval"):
+            noc_heartbeat.configure(
+                db.get_setting("noc_heartbeat_url", "") or "",
+                db.get_setting("noc_heartbeat_interval", 300), __version__)
         if key == "ask_enabled":
             # EN: Live toggle of NFQUEUE ask mode — stop is always safe;
             #     start reports platform availability honestly.
@@ -3750,6 +3763,12 @@ async def ask_nl(body: dict) -> dict:
         detector.history[-200:], aiwatch.activity())
     return facts
 
+
+
+@app.get("/noc/heartbeat", dependencies=_AUTH)
+async def noc_heartbeat_status() -> dict:
+    """EN: NOC heartbeat state (URL never echoed). / TR: NOC sinyal durumu."""
+    return noc_heartbeat.status()
 
 
 @app.get("/canary", dependencies=_AUTH)

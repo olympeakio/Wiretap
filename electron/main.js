@@ -174,8 +174,10 @@ const updatePrefsPath = path.join(app.getPath('userData'), 'update-prefs.json')
 function updateCheckEnabled() {
   if (process.env.WIRETAP_NO_UPDATE) return false
   try {
-    return JSON.parse(fs.readFileSync(updatePrefsPath, 'utf8')).enabled !== false
-  } catch { return true }   // EN: default on / FR: activé par défaut
+    // PeakGuard: updates are rolled out by Olympeak — automatic checks are
+    // OFF unless explicitly enabled. / TR: otomatik denetim varsayılan kapalı.
+    return JSON.parse(fs.readFileSync(updatePrefsPath, 'utf8')).enabled === true
+  } catch { return false }
 }
 
 function setUpdateCheckEnabled(enabled) {
@@ -288,11 +290,11 @@ function isNpcapInstalled() {
  */
 async function offerNpcapDownload() {
   const choice = await dialog.showMessageBox({
-    type: 'info', title: 'Wiretap — Npcap required / Npcap requis',
-    message: 'Wiretap needs Npcap to capture network traffic on Windows.\n' +
-             'Wiretap a besoin de Npcap pour capturer le trafic réseau sous Windows.\n\n' +
-             'Download it free from npcap.com, install it, then restart Wiretap.\n' +
-             'Téléchargez-le gratuitement sur npcap.com, installez-le, puis relancez Wiretap.',
+    type: 'info', title: 'PeakGuard — Npcap gerekli / Npcap required',
+    message: 'PeakGuard, Windows\'ta ağ trafiğini yakalamak için Npcap\'e ihtiyaç duyar.\n' +
+             'PeakGuard needs Npcap to capture network traffic on Windows.\n\n' +
+             'npcap.com adresinden ücretsiz indirip kurun, ardından PeakGuard\'ı yeniden başlatın.\n' +
+             'Download it free from npcap.com, install it, then restart PeakGuard.',
     buttons: ['Open npcap.com / Ouvrir npcap.com', 'Quit / Quitter'], defaultId: 0,
   })
   if (choice.response === 0) {
@@ -344,7 +346,7 @@ function createMain() {
    *      d'ipcRenderer. */
   mainWindow = new BrowserWindow({
     width: 1400, height: 860, minWidth: 900, minHeight: 600,
-    show: false, title: 'Wiretap', backgroundColor: '#000000',
+    show: false, title: 'PeakGuard', backgroundColor: '#000000',
     icon: iconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -390,7 +392,7 @@ function rebuildTrayMenu() {
   if (!tray) return
   const items = [
     {
-      label: 'Show Wiretap / Afficher Wiretap',
+      label: 'PeakGuard\'ı göster / Show PeakGuard',
       click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus() } },
     },
   ]
@@ -427,7 +429,7 @@ function rebuildTrayMenu() {
 
 function createTray() {
   tray = new Tray(iconPath)
-  tray.setToolTip('Wiretap')
+  tray.setToolTip('PeakGuard')
   rebuildTrayMenu()
   // EN: A plain click (Windows/Linux) or double-click restores the window.
   // FR: Un simple clic (Windows/Linux) ou double-clic restaure la fenêtre.
@@ -636,7 +638,7 @@ function launchBackendElevated() {
 
   backendProc.on('error', err => {
     if (isQuitting) return
-    dialog.showErrorBox('Wiretap', `Failed to start backend / Échec du démarrage du backend :\n${err.message}`)
+    dialog.showErrorBox('PeakGuard', `Failed to start backend / Échec du démarrage du backend :\n${err.message}`)
     app.quit()
   })
   // EN: No 'exit' crash-watch here — the wrapper exits as soon as the
@@ -653,7 +655,7 @@ function launchBackend() {
    *      OS (la capture l'exige) ; le mode dev lance sans privilèges pour
    *      itérer sans invite mot de passe (la capture échoue, l'UI marche). */
   if (!fs.existsSync(backendExe)) {
-    dialog.showErrorBox('Wiretap', `Backend not found / Backend introuvable :\n${backendExe}`)
+    dialog.showErrorBox('PeakGuard', `Backend not found / Backend introuvable :\n${backendExe}`)
     app.quit(); return
   }
 
@@ -691,13 +693,13 @@ function spawnBackendPlain() {
   })
   backendProc.on('error', err => {
     if (isQuitting) return
-    dialog.showErrorBox('Wiretap', `Failed to start backend / Échec du démarrage du backend :\n${err.message}`)
+    dialog.showErrorBox('PeakGuard', `Failed to start backend / Échec du démarrage du backend :\n${err.message}`)
     app.quit()
   })
   backendProc.on('exit', (code) => {
     if (isQuitting) return  // EN: normal shutdown — don't alert / FR: arrêt normal — ne pas alerter
     if (mainWindow) {
-      dialog.showErrorBox('Wiretap', `Backend stopped (code ${code}) / Backend arrêté (code ${code}).`)
+      dialog.showErrorBox('PeakGuard', `Backend stopped (code ${code}) / Backend arrêté (code ${code}).`)
       app.quit()
     }
   })
@@ -740,7 +742,7 @@ app.whenReady().then(async () => {
     fs.accessSync(app.getPath('userData'), fs.constants.W_OK)
   } catch {
     const dataPath = app.getPath('userData')
-    dialog.showErrorBox('Wiretap',
+    dialog.showErrorBox('PeakGuard',
       `Cannot write to the data folder (leftover root-owned files from an earlier elevated run).\n` +
       `Impossible d'écrire dans le dossier de données (fichiers restés propriété de root après un lancement élevé).\n\n` +
       `Fix / Réparer :\n  sudo chown -R $USER "${dataPath}"\n  ${'or / ou'} : rm -rf "${dataPath}"`)
@@ -778,11 +780,11 @@ app.whenReady().then(async () => {
     } catch (e) {
       lowerSplash()
       if (!backendElevated) {
-        dialog.showErrorBox('Wiretap', `Backend unavailable / Backend indisponible :\n${e.message}`)
+        dialog.showErrorBox('PeakGuard', `Backend unavailable / Backend indisponible :\n${e.message}`)
         app.quit(); return
       }
       const choice = await dialog.showMessageBox({
-        type: 'warning', title: 'Wiretap',
+        type: 'warning', title: 'PeakGuard',
         // EN: Don't guess the cause — a crashing backend looks exactly like a
         //     declined prompt from here. Point to the log that tells which.
         // FR: Ne pas deviner la cause — un backend qui plante ressemble ici
@@ -806,7 +808,7 @@ app.whenReady().then(async () => {
           await waitForBackend()
           booted = true
         } catch (e2) {
-          dialog.showErrorBox('Wiretap', `Backend unavailable / Backend indisponible :\n${e2.message}`)
+          dialog.showErrorBox('PeakGuard', `Backend unavailable / Backend indisponible :\n${e2.message}`)
           app.quit(); return
         }
       }

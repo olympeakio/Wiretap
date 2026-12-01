@@ -486,3 +486,29 @@ def test_ingest_events_cmdline_enrichment_and_remote_port():
     assert matched["details"]["cmdline"] == "node mcp-agent.js"
     assert matched["details"]["parent_name"] == "systemd"
     assert matched["details"]["ppid"] == 1
+
+
+# ── PeakGuard managed config / yönetilen ayar ─────────────────────────────────
+
+def test_managed_config_wins_over_data_dir(tmp_path, monkeypatch):
+    import configfile
+    monkeypatch.delenv("WIRETAP_CONFIG", raising=False)
+    managed = tmp_path / "managed" / "peakguard.toml"
+    managed.parent.mkdir()
+    managed.write_text('webhook_url = "https://noc.example/api/guard/x/alert"\n')
+    (tmp_path / "wiretap.toml").write_text('webhook_url = "https://user.example"\n')
+    monkeypatch.setattr(configfile, "_managed_paths", lambda: [managed])
+    assert configfile.load(tmp_path)["webhook_url"].startswith("https://noc.example")
+
+
+def test_peakguard_template_is_watch_first():
+    import tomllib
+    from pathlib import Path
+    tpl = Path(__file__).resolve().parents[2] / "packaging" / "peakguard.toml"
+    cfg = tomllib.loads(tpl.read_text(encoding="utf-8"))
+    assert cfg["webhook_url"] == "__DEVICE_URL__/alert"
+    assert cfg["noc_heartbeat_url"] == "__DEVICE_URL__/heartbeat"
+    for k in ("ask_enabled", "kill_switch_enabled", "autorespond_enabled",
+              "firewall_lockdown", "honeyports_enabled"):
+        assert cfg[k] is False, k
+    assert cfg["canary_enabled"] is True and cfg["lan_bind"] == ""

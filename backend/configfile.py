@@ -54,8 +54,26 @@ def _candidate_paths(data_dir: Path) -> list[Path]:
     out = []
     if env:
         out.append(Path(env))
+    # PeakGuard: machine-wide managed config dropped by the Olympeak
+    # installer (admin-writable only) wins over the per-user data dir, so
+    # front-desk staff cannot switch the NOC link off from their account.
+    # TR: Olympeak kurulumunun bıraktığı makine geneli ayar dosyası (yalnızca
+    # yönetici yazabilir) kullanıcı klasöründeki dosyadan önce gelir.
+    out += [p for p in _managed_paths()]
     out += [data_dir / "wiretap.toml", data_dir / "wiretap.json"]
     return out
+
+
+def _managed_paths() -> list[Path]:
+    """EN: OS-wide PeakGuard config locations. / TR: Sistem geneli konumlar."""
+    import sys
+    if sys.platform == "win32":
+        base = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "PeakGuard"
+    elif sys.platform == "darwin":
+        base = Path("/Library/Application Support/PeakGuard")
+    else:
+        base = Path("/etc/peakguard")
+    return [base / "peakguard.toml"]
 
 
 def load(data_dir: Path) -> dict:

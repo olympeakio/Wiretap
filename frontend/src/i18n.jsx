@@ -21,15 +21,16 @@ import ru from './locales/ru'
 import ja from './locales/ja'
 import ptBR from './locales/pt-BR'
 import zhCN from './locales/zh-CN'
+import tr from './locales/tr'
 
 // EN: Registry — code → dictionary. `LANGS` drives every language picker.
 // FR: Registre — code → dictionnaire. `LANGS` pilote tous les sélecteurs.
-export const LANGS = ['en', 'fr', 'es', 'de', 'ru', 'ja', 'pt-BR', 'zh-CN']
+export const LANGS = ['tr', 'en', 'fr', 'es', 'de', 'ru', 'ja', 'pt-BR', 'zh-CN']
 export const LANG_NAMES = {
-  en: 'English', fr: 'Français', es: 'Español', de: 'Deutsch',
+  tr: 'Türkçe', en: 'English', fr: 'Français', es: 'Español', de: 'Deutsch',
   ru: 'Русский', ja: '日本語', 'pt-BR': 'Português', 'zh-CN': '中文',
 }
-const DICTS = { en, fr, es, de, ru, ja, 'pt-BR': ptBR, 'zh-CN': zhCN }
+const DICTS = { tr, en, fr, es, de, ru, ja, 'pt-BR': ptBR, 'zh-CN': zhCN }
 
 // ── Context / Contexte ───────────────────────────────────────────────────────
 const I18nContext = createContext(null)
@@ -47,12 +48,9 @@ const I18nContext = createContext(null)
 function detectLang() {
   const saved = localStorage.getItem('wiretap_lang')
   if (saved && DICTS[saved]) return saved
-  const nav = (navigator.language || 'en')
-  if (DICTS[nav]) return nav
-  const bare = nav.split('-')[0]
-  if (bare === 'pt') return 'pt-BR'
-  if (bare === 'zh') return 'zh-CN'
-  return DICTS[bare] ? bare : 'en'
+  // PeakGuard: Turkish customers first — first-run default is Turkish,
+  // whatever the OS language. / TR: ilk açılışta varsayılan dil Türkçe.
+  return 'tr'
 }
 
 /**
@@ -79,8 +77,11 @@ export function I18nProvider({ children }) {
     // FR: Vérification de propriété propre — sans elle, des clés comme
     //     « constructor » résoudraient vers les membres hérités d'Object
     //     (qui sont appelables).
-    if (!Object.hasOwn(dict, key)) return key
-    const val = dict[key]
+    // PeakGuard: a key missing in a locale falls back to English, then
+    // to the key itself. / TR: eksik anahtar önce İngilizceye düşer.
+    const src = Object.hasOwn(dict, key) ? dict : (Object.hasOwn(en, key) ? en : null)
+    if (!src) return key
+    const val = src[key]
     if (typeof val === 'function') return val(...args)
     return val
   }

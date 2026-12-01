@@ -156,7 +156,12 @@ class WebhookNotifier:
             if chat_id:
                 payload["chat_id"] = chat_id
         else:
-            payload = {"alert": alert, "source": "wiretap", "text": text}
+            # PeakGuard: product + hostname let the NOC file the alert under
+            # the right PC even before it resolves the URL token.
+            # TR: NOC alarmı doğru bilgisayara bağlayabilsin diye eklenir.
+            payload = {"alert": alert, "source": "wiretap", "text": text,
+                       "product": "peakguard", "version": version,
+                       "hostname": _socket.gethostname()}
         try:
             req = urllib.request.Request(
                 url, data=json.dumps(payload).encode(),

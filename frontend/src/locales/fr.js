@@ -32,9 +32,9 @@ export default {  // Navigation
   legend_dns: 'DNS',
 
   // En-tête de barre latérale + stats / Sidebar header + stats
-  app_name: 'WIRETAP',
+  app_name: 'PEAKGUARD',
   tagline: 'Traquez chaque flux masqué.',
-  footer_credit: 'Développé par aiXis',
+  footer_credit: 'Olympeak · aiXis Wiretap (AGPL-3.0)',
   stat_lan: 'Appareils LAN',
   stat_ext: 'Hôtes ext.',
   stat_traffic: 'Trafic',
@@ -79,7 +79,7 @@ export default {  // Navigation
   // FR: Noms de nœuds + indices d'identification affichés à l'utilisateur.
   // EN: Node names + identification hints shown to the user.
   node_local: 'Cet appareil',
-  hint_local: "C'est CETTE machine — celle qui fait tourner Wiretap. Tout ce qu'elle envoie ou reçoit rayonne depuis le centre du graphe.",
+  hint_local: "C'est CETTE machine — celle qui fait tourner PeakGuard. Tout ce qu'elle envoie ou reçoit rayonne depuis le centre du graphe.",
   unidentified: 'non identifié',
   devtype_router: 'Routeur',
   devtype_phone: 'Téléphone',
@@ -157,7 +157,7 @@ export default {  // Navigation
   capture_stopping: 'Arrêt…',
   capture_starting: 'Démarrage…',
   capture_error_title: "Échec de la capture — aucun trafic ne s'affichera",
-  capture_error_hint: "Relancez Wiretap avec les droits de capture (admin sous Windows — Npcap requis, sudo sous macOS/Linux) ou appuyez sur Démarrer pour réessayer.",
+  capture_error_hint: "Relancez PeakGuard avec les droits de capture (admin sous Windows — Npcap requis, sudo sous macOS/Linux) ou appuyez sur Démarrer pour réessayer.",
 
   // Filtre de ports / Port filter
   port_filter: 'Ports',
@@ -228,7 +228,7 @@ export default {  // Navigation
   update_available: v => `Mise à jour disponible : v${v} — téléchargement`,
   update_downloading: p => `Téléchargement de la mise à jour… ${p}%`,
   update_ready: v => `v${v} téléchargée — redémarrer pour installer`,
-  update_none: 'Wiretap est à jour',
+  update_none: 'PeakGuard est à jour',
   update_error: 'Échec de la vérification',
   update_idle: 'Pas encore de vérification',
   update_restart: 'Redémarrer et installer',
@@ -247,7 +247,7 @@ export default {  // Navigation
   diag_hint: 'Logs et infos système pour les rapports de bug',
   diag_open_logs: 'Logs',
   diag_export: 'Exporter',
-  settings_note: 'Tous les réglages sont stockés localement. Wiretap n\'envoie rien à des tiers sans votre accord explicite.',
+  settings_note: 'Tous les réglages sont stockés localement. PeakGuard n\'envoie rien à des tiers sans votre accord explicite.',
   nav_apps: 'Applications',
   ignore_alert: 'Ignorer ce type/cet hôte',
 
@@ -261,10 +261,10 @@ export default {  // Navigation
   apps_history_60m: 'Dernière heure (octets/min)',
   alertmsg_NEW_HOSTS: n => `${n} nouvel${n > 1 ? 'x' : ''} hôte${n > 1 ? 's' : ''} contacté${n > 1 ? 's' : ''}`,
   settings_autolaunch: 'Lancer à la connexion',
-  settings_autolaunch_hint: 'Démarrer Wiretap automatiquement à l\'ouverture de session',
+  settings_autolaunch_hint: 'Démarrer PeakGuard automatiquement à l\'ouverture de session',
 
   // Premier lancement / Onboarding
-  onboard_title: 'Bienvenue dans Wiretap',
+  onboard_title: 'Bienvenue dans PeakGuard',
   onboard_sub: 'Visualiseur de trafic réseau en temps réel — privé par conception.',
   onboard_priv_title: 'Tout reste sur cette machine',
   onboard_priv_body: 'Métadonnées de trafic, alertes et historique sont stockés dans une base SQLite locale. Pas de compte, pas de cloud, pas de télémétrie.',
@@ -395,7 +395,7 @@ export default {  // Navigation
   bl_src_file: 'Fichier',
   bl_src_url: 'URL',
   bl_import: 'Importer',
-  bl_url_confirm: "Fetcher cette URL fait émettre à Wiretap une requête SORTANTE — l'une des rares possibles. Continuer ?",
+  bl_url_confirm: "Fetcher cette URL fait émettre à PeakGuard une requête SORTANTE — l'une des rares possibles. Continuer ?",
   bl_result: (a, s) => `${a} règles ajoutées · ${s} déjà présentes`,
   bl_truncated: 'liste tronquée au plafond',
   bl_remote: 'fetch distant effectué',
@@ -456,7 +456,7 @@ export default {  // Navigation
   ask_unavailable: 'Mode ask indisponible sur ce système',
   ask_not_running: 'Mode ask activé mais non démarré — voir les logs backend',
   gs_title: 'Sync IOC entre pairs',
-  gs_hint: "Pousser les paquets Merkle salés vers des instances Wiretap explicitement appairées toutes les 5 min — engagements de hash seulement, jamais d'indicateurs bruts.",
+  gs_hint: "Pousser les paquets Merkle salés vers des instances PeakGuard explicitement appairées toutes les 5 min — engagements de hash seulement, jamais d'indicateurs bruts.",
   gs_peers_ph: 'hôte:port, séparés par des virgules',
   gs_privacy: 'Partage de flotte opt-in — les paquets ne partent que vers les pairs listés ici.',
   ks_title: 'Kill-switch de volume',
@@ -497,7 +497,7 @@ export default {  // Navigation
   sec_ask: 'Interrogez votre réseau',
   sec_ask_ph: 'quelque chose a-t-il parlé à la Russie cette semaine ?',
   sec_ask_btn: 'Demander',
-  dnsfw_sys_hint: 'Un clic : pointer le DNS système vers Wiretap (droits admin requis)',
+  dnsfw_sys_hint: 'Un clic : pointer le DNS système vers PeakGuard (droits admin requis)',
   dnsfw_sys_apply: 'Appliquer au système',
   dnsfw_sys_revert: 'Annuler',
   dnsfw_sys_on: 'appliqué',
