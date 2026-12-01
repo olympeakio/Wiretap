@@ -30,6 +30,8 @@ export default defineConfig({
       '/capture':     { target: 'http://localhost:8000' },
       '/media':       { target: 'http://localhost:8000' },
       '/settings':    { target: 'http://localhost:8000' },
+      '/session':     { target: 'http://localhost:8000' },
+      '/noc':         { target: 'http://localhost:8000' },
       '/history':     { target: 'http://localhost:8000' },
       '/diagnostics': { target: 'http://localhost:8000' },
       '/geo':         { target: 'http://localhost:8000' },

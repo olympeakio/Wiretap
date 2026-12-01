@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('wiretap', {
   // EN: Async — real app version (package.json via app.getVersion()).
   // FR: Asynchrone — vraie version de l'app (package.json via app.getVersion()).
   getVersion: () => ipcRenderer.invoke('wiretap:get-version'),
+  // PeakGuard: 'service' when attached read-only to the managed service.
+  getMode:    () => ipcRenderer.invoke('wiretap:get-mode'),
   // EN: Async — asks the main process to open the log directory in the OS
   //     file manager (shell.openPath — cross-platform, no shelling out).
   // FR: Asynchrone — demande au processus principal d'ouvrir le dossier des

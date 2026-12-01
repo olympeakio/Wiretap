@@ -438,7 +438,7 @@ export function FirewallPanel({ onClose, onLockdownChange }) {
               <option value="url">{t('bl_src_url')}</option>
             </select>
             <input value={blValue} onChange={e => setBlValue(e.target.value)}
-              placeholder={blSource === 'url' ? 'https://…' : '/path/to/hosts'}
+              placeholder={blSource === 'url' ? 'https://…' : t('bl_path_ph')}
               aria-label={t('bl_source')} style={{ ...input, flex: 1 }} />
             <select value={blAction} onChange={e => setBlAction(e.target.value)} aria-label={t('fw_action')} style={{ ...input, maxWidth: 80 }}>
               <option value="block">{t('fw_action_block')}</option>
@@ -475,11 +475,11 @@ export function FirewallPanel({ onClose, onLockdownChange }) {
               style={{ ...input, flex: '1 1 100%' }} />
             <select value={arField} onChange={e => setArField(e.target.value)} aria-label={t('ar_field')} style={{ ...input }}>
               {['remote_ip', 'host', 'process_name', 'cmdline', 'parent_name', 'remote_port', 'protocol', 'direction', 'size', 'asn', 'country', 'ja3', 'ja4'].map(f =>
-                <option key={f} value={f}>{f}</option>)}
+                <option key={f} value={f}>{t(`arf_${f}`) === `arf_${f}` ? f : t(`arf_${f}`)}</option>)}
             </select>
             <select value={arOp} onChange={e => setArOp(e.target.value)} aria-label={t('ar_op')} style={{ ...input }}>
               {['eq', 'ne', 'contains', 'regex', 'gt', 'lt', 'cidr'].map(o =>
-                <option key={o} value={o}>{o}</option>)}
+                <option key={o} value={o}>{t(`aro_${o}`) === `aro_${o}` ? o : t(`aro_${o}`)}</option>)}
             </select>
             <input value={arValue} onChange={e => setArValue(e.target.value)}
               placeholder={t('ar_value_ph')} aria-label={t('ar_value_ph')}

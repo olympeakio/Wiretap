@@ -12,8 +12,8 @@
  *     réel vient de `useWebSocket` ; l'état purement UI (nœud sélectionné,
  *     vue, panneaux) vit ici.
  */
-import { useState, useMemo } from 'react'
-import { Hexagon, Globe, Wifi, Smartphone, Monitor, Cpu, ShieldCheck, Radio, Zap, HelpCircle, AlertTriangle, Square, Play, Filter, Mic, Camera, Download, ShieldOff, AppWindow, Sun, Moon } from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { Hexagon, Globe, Wifi, Smartphone, Monitor, Cpu, ShieldCheck, Radio, Zap, HelpCircle, AlertTriangle, Square, Play, Filter, Mic, Camera, Download, ShieldOff, AppWindow, Sun, Moon, Lock } from 'lucide-react'
 import ForceGraph from './graph/ForceGraph'
 import AuroraCurtain from './components/AuroraCurtain'
 import MapView from './map/MapView'
@@ -34,6 +34,7 @@ import { computePrivacyScore } from './scoring/privacy'
 import { useT, LANGS, LANG_NAMES } from './i18n'
 
 export default function App() {
+  const sessionRole = useSessionRole()   // PeakGuard: 'viewer' = read-only service UI
   const { nodes, edges, lanDevices, packets, alerts, unread, clearUnread, status, bandwidth, capturing, captureError, toggleCapture, portFilter, updatePortFilter, excludedProcesses, updateProcessFilter, whitelistedIps, updateIpWhitelist, media, ssid, iface, watchlist, updateWatchlist } = useWebSocket(null)  // EN: null → resolves the dynamic port/scheme via wsBase()
                     // FR: null → résout port/schéma dynamiques via wsBase()
   const [selected, setSelected] = useState(null)
@@ -190,9 +191,10 @@ export default function App() {
 
           {/* EN: Top-right toolbar / FR: Barre d'outils en haut à droite */}
           <div style={{
-            position: 'absolute', top: 16, right: 16,
+            position: 'absolute', top: 16, right: 16, left: 16,
             display: 'flex', alignItems: 'center', gap: 8,
-          }}>
+            flexWrap: 'wrap', justifyContent: 'flex-end', pointerEvents: 'none',
+          }} className="pg-toolbar">
             <MediaBadge media={media} />
             <NetworkBadge ssid={ssid} iface={iface} />
             <ThemeToggle />
@@ -203,9 +205,10 @@ export default function App() {
             <PortFilter ports={portFilter} onUpdate={updatePortFilter} />
             <IPWhitelist ips={whitelistedIps} onUpdate={updateIpWhitelist} />
             <FirewallButton onClick={() => setShowFirewall(v => !v)} lockdown={lockdown} />
-            <CaptureToggle capturing={capturing} onToggle={toggleCapture} />
+            {sessionRole !== 'viewer' && <CaptureToggle capturing={capturing} onToggle={toggleCapture} />}
             <AlertBell unread={unread} onClick={handleBell} />
             <SettingsButton onClick={() => setShowSettings(v => !v)} />
+            <ManagedBadge role={sessionRole} />
             <StatusBadge status={status} />
           </div>
 
@@ -850,6 +853,39 @@ function NetworkBadge({ ssid, iface }) {
  *      Npcap absent, interface débranchée) alors que l'UI continuait
  *      d'afficher « capture en cours ». Affiche le message libpcap brut plus
  *      l'indice de résolution. */
+/** PeakGuard: "managed by Olympeak" chip — shown when the UI is attached to
+ *  the SYSTEM service with the read-only viewer token (GET /session).
+ *  TR: Arayüz servise salt okunur jetonla bağlıysa "Olympeak yönetiminde" rozeti. */
+function useSessionRole() {
+  const [role, setRole] = useState(null)
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const r = await fetch(`${await apiBase()}/session`, { headers: await authHeaders() })
+        if (r.ok && alive) setRole((await r.json()).role)
+      } catch { /* EN: older backend → no badge / TR: eski backend → rozet yok */ }
+    })()
+    return () => { alive = false }
+  }, [])
+  return role
+}
+
+function ManagedBadge({ role }) {
+  const { t } = useT()
+  if (role !== 'viewer') return null
+  return (
+    <div title={t('managed_hint')} style={{
+      display: 'flex', alignItems: 'center', gap: 6,
+      background: 'var(--surface)', border: '1px solid #1e3a6e',
+      borderRadius: 20, padding: '5px 12px', cursor: 'default',
+      fontSize: 11, fontWeight: 600, color: '#1e3a6e', whiteSpace: 'nowrap',
+    }}>
+      <Lock size={11} /> {t('managed_badge')}
+    </div>
+  )
+}
+
 function CaptureErrorBanner({ error }) {
   const { t } = useT()
   return (

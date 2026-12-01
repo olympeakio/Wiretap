@@ -341,7 +341,7 @@ export function SettingsPanel({ onClose, lang, setLang, watchlist = [], onWatchl
             onChange={e => { const v = +e.target.value; setRetention(v); save('retention_hours', v) }}
             style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', padding: '4px 8px', fontSize: 11 }}
           >
-            {[6, 12, 24, 48, 72, 168].map(h => <option key={h} value={h}>{h}h</option>)}
+            {[6, 12, 24, 48, 72, 168].map(h => <option key={h} value={h}>{t('retention_h', h)}</option>)}
           </select>
         </div>
 
@@ -409,7 +409,7 @@ export function SettingsPanel({ onClose, lang, setLang, watchlist = [], onWatchl
             style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', padding: '4px 8px', fontSize: 11 }}
           >
             {[10, 25, 50, 100, 250, 500, 0].map(v => (
-              <option key={v} value={v}>{v === 0 ? t('settings_off') : `${v} MB/min`}</option>
+              <option key={v} value={v}>{v === 0 ? t('settings_off') : t('upload_mb_min', v)}</option>
             ))}
           </select>
         </div>
@@ -532,7 +532,7 @@ export function SettingsPanel({ onClose, lang, setLang, watchlist = [], onWatchl
               aria-label={t('dnsfw_upstream')}
               style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', padding: '4px 8px', fontSize: 11 }}
             >
-              <option value="system">system</option>
+              <option value="system">{t('dnsfw_up_system')}</option>
               <option value="cloudflare">cloudflare (DoH)</option>
               <option value="quad9">quad9 (DoH)</option>
               <option value="google">google (DoH)</option>
@@ -1201,7 +1201,7 @@ export function SettingsPanel({ onClose, lang, setLang, watchlist = [], onWatchl
                   <input
                     name="slmp"
                     defaultValue={settings?.slm_model_path ?? ''}
-                    placeholder="/path/to/model.gguf"
+                    placeholder={t('slm_path_ph')}
                     aria-label={t('slm_model_path')}
                     style={{ flex: 1, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', padding: '6px 10px', fontSize: 11, outline: 'none' }}
                   />
@@ -1284,7 +1284,7 @@ export function SettingsPanel({ onClose, lang, setLang, watchlist = [], onWatchl
           <div style={hint}>{t('sb_hint')}</div>
           <form onSubmit={detonate} style={{ display: 'flex', gap: 6, marginTop: 8 }}>
             <input value={sbPath} onChange={e => setSbPath(e.target.value)}
-              placeholder="/path/to/binary" aria-label={t('sb_path')}
+              placeholder={t('sb_path_ph')} aria-label={t('sb_path')}
               style={{ flex: 1, background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', padding: '6px 10px', fontSize: 11, outline: 'none' }} />
             <button type="submit" disabled={!sbPath.trim() || sbResult?.running} style={{
               background: sbPath.trim() ? '#3b82f6' : 'var(--bg)', border: 'none',

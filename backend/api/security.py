@@ -31,6 +31,7 @@ FR: Trois protections complémentaires :
 import logging
 import os
 import secrets
+from pathlib import Path
 import threading
 import time
 
@@ -157,6 +158,48 @@ def _load_or_create_token() -> str:
 API_TOKEN = _load_or_create_token()
 
 
+def _load_viewer_token() -> str:
+    """
+    EN: PeakGuard read-only "viewer" token. The managed Windows service runs
+        as SYSTEM with the master token locked away; the desktop UI of the
+        signed-in user (front-desk staff) gets this second token instead,
+        from a Users-readable file named by WIRETAP_VIEWER_TOKEN_FILE.
+        It may read (GET/HEAD + the WebSocket feed) but never change
+        anything — staff cannot switch protection off from the UI.
+        Empty string when not configured → feature off.
+    TR: PeakGuard salt okunur "görüntüleyici" jetonu. Yönetilen servis
+        SYSTEM olarak ana jetonla çalışır; personelin masaüstü arayüzü bu
+        ikinci jetonu kullanır. Okuyabilir, hiçbir şeyi değiştiremez.
+    """
+    tok = os.environ.get("WIRETAP_VIEWER_TOKEN", "").strip()
+    path = os.environ.get("WIRETAP_VIEWER_TOKEN_FILE", "").strip()
+    if not tok and path:
+        try:
+            tok = Path(path).read_text(encoding="ascii").strip()
+        except OSError as exc:
+            logger.warning("viewer token file unreadable: %s", exc)
+            tok = ""
+    if tok and (len(tok) < 32 or secrets.compare_digest(tok, API_TOKEN)):
+        logger.warning("viewer token rejected (too short or equals master)")
+        tok = ""
+    return tok
+
+
+VIEWER_TOKEN = _load_viewer_token()
+_READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def token_role(token: str | None) -> str | None:
+    """EN: "admin" | "viewer" | None. / TR: jetonun rolü."""
+    if not token:
+        return None
+    if secrets.compare_digest(token, API_TOKEN):
+        return "admin"
+    if VIEWER_TOKEN and secrets.compare_digest(token, VIEWER_TOKEN):
+        return "viewer"
+    return None
+
+
 def get_token() -> str:
     """EN: Public accessor — the CLI needs the token to build the open-URL.
     FR: Accesseur public — la CLI a besoin du jeton pour construire l'URL."""
@@ -253,10 +296,16 @@ def require_token(request: Request) -> None:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             detail="too many failed auth attempts")
     token = _extract_token(request)
-    if not token or not secrets.compare_digest(token, API_TOKEN):
+    role = token_role(token)
+    if role is None:
         _record_failure(ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED,
                             detail="Invalid or missing API token")
+    if role == "viewer" and request.method.upper() not in _READ_METHODS:
+        # EN: valid but read-only — not a brute-force failure.
+        # TR: geçerli ama salt okunur — kaba kuvvet sayılmaz.
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            detail="read-only viewer: managed by Olympeak")
 
 
 async def ws_authorized(websocket: WebSocket) -> bool:
@@ -275,7 +324,9 @@ async def ws_authorized(websocket: WebSocket) -> bool:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return False
     token = websocket.query_params.get("token") or websocket.headers.get("x-wiretap-token")
-    if not token or not secrets.compare_digest(token, API_TOKEN):
+    # EN: the WS feed is push-only (client messages are never read), so a
+    #     viewer token may subscribe. / TR: WS yalnızca yayın — görüntüleyici bağlanabilir.
+    if token_role(token) is None:
         _record_failure(ip)
         await websocket.close(code=4401)
         return False

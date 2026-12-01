@@ -115,3 +115,49 @@ def test_fail_tracker_stays_bounded():
         sec._record_failure(f"192.0.2.{i % 250}")
     with sec._fail_lock:
         assert len(sec._fail_track) <= sec._AUTH_FAILS_CAP
+
+
+# ── PeakGuard read-only viewer token / salt okunur görüntüleyici ─────────────
+
+def test_viewer_token_is_read_only(monkeypatch):
+    import api.security as sec
+    viewer = "v" * 48
+    monkeypatch.setattr(sec, "VIEWER_TOKEN", viewer)
+    app = FastAPI()
+
+    @app.get("/r", dependencies=[Depends(sec.require_token)])
+    def _r():
+        return {"ok": True}
+
+    @app.post("/w", dependencies=[Depends(sec.require_token)])
+    def _w():
+        return {"ok": True}
+
+    c = TestClient(app)
+    assert c.get("/r", headers={"X-Wiretap-Token": viewer}).status_code == 200
+    assert c.post("/w", headers={"X-Wiretap-Token": viewer}).status_code == 403
+    assert c.post("/w", headers={"X-Wiretap-Token": API_TOKEN}).status_code == 200
+    assert sec.token_role(viewer) == "viewer"
+    assert sec.token_role(API_TOKEN) == "admin"
+    assert sec.token_role("x" * 48) is None
+
+
+def test_viewer_token_off_by_default():
+    import api.security as sec
+    assert sec.token_role("") is None
+    # EN: without configuration only the master token works
+    if not sec.VIEWER_TOKEN:
+        assert sec.token_role("v" * 48) is None
+
+
+def test_viewer_token_file_loading(tmp_path, monkeypatch):
+    import api.security as sec
+    f = tmp_path / "viewer_token.txt"
+    f.write_text("a" * 64)
+    monkeypatch.delenv("WIRETAP_VIEWER_TOKEN", raising=False)
+    monkeypatch.setenv("WIRETAP_VIEWER_TOKEN_FILE", str(f))
+    assert sec._load_viewer_token() == "a" * 64
+    f.write_text("short")
+    assert sec._load_viewer_token() == ""
+    f.write_text(API_TOKEN)                 # EN: must never equal the master
+    assert sec._load_viewer_token() == ""

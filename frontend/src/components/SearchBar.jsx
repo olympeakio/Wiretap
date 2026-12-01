@@ -18,7 +18,7 @@ import { useT } from '../i18n'
 const CATEGORY_IDS = [
   { id: 'all',      color: 'var(--text-muted)' },
   { id: 'safe',     label: 'HTTPS',    color: '#22c55e' },
-  { id: 'tracking', label: 'Tracking', color: '#f59e0b' },
+  { id: 'tracking', color: '#f59e0b' },
   { id: 'cdn',      label: 'CDN',      color: '#6366f1' },
   { id: 'dns',      label: 'DNS',      color: '#38bdf8' },
   { id: 'unknown',  color: 'var(--text-dim)' },
@@ -33,6 +33,7 @@ export default function SearchBar({ filter, onChange }) {
     ...c,
     label: c.label ?? (c.id === 'all' ? t('cat_all')
                     : c.id === 'alerted' ? t('cat_alerted')
+                    : c.id === 'tracking' ? t('cat_tracking')
                     : t('cat_unknown')),
   }))
 

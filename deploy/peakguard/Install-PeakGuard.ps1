@@ -33,7 +33,10 @@ param(
     [string]$ConfigTemplate = (Join-Path $PSScriptRoot 'peakguard.toml'),
     [string]$InstallDir = "$env:ProgramFiles\PeakGuard",
     [string]$ConfigDir  = "$env:ProgramData\PeakGuard",
-    [int]$Port = 8000
+    [int]$Port = 8000,
+    # İsteğe bağlı: masaüstü arayüzü kurulumu (electron-builder NSIS .exe).
+    # Verilirse sessizce (/S) kurulur; arayüz servise salt okunur bağlanır.
+    [string]$UiInstaller = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -97,6 +100,33 @@ $bytes = New-Object byte[] 32
 $token = -join ($bytes | ForEach-Object { $_.ToString('x2') })
 Set-Content -Encoding ASCII -NoNewline -Path (Join-Path $DataDir 'api_token.txt') -Value $token
 
+# 6b) Arayüz için salt okunur jeton + servis bilgisi / viewer token for the UI
+#     ui\ klasörünü Users OKUYABİLİR (yazamaz); masaüstü arayüzü buradan
+#     port + görüntüleyici jetonunu alır. Ana jeton data\ içinde kilitli kalır.
+$UiDir = Join-Path $ConfigDir 'ui'
+New-Item -ItemType Directory -Force -Path $UiDir | Out-Null
+$vbytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($vbytes)
+$viewer = -join ($vbytes | ForEach-Object { $_.ToString('x2') })
+Set-Content -Encoding ASCII -NoNewline -Path (Join-Path $UiDir 'viewer_token.txt') -Value $viewer
+Set-Content -Encoding ASCII -Path (Join-Path $UiDir 'service.json') -Value ('{"port": ' + $Port + '}')
+$uacl = Get-Acl $UiDir
+$uacl.SetAccessRuleProtection($true, $false)
+foreach ($rule in @($uacl.Access)) { $uacl.RemoveAccessRule($rule) | Out-Null }
+foreach ($id in 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators') {
+    $uacl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+        $id, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+}
+$uacl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+    'BUILTIN\Users', 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+Set-Acl -Path $UiDir -AclObject $uacl
+# ConfigDir'in kendisine Users için yalnızca "klasörü geç/listele" izni —
+# ui\ alt klasörüne ulaşabilsinler, data\ ve peakguard.toml'u okuyamasınlar.
+$cacl = Get-Acl $ConfigDir
+$cacl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule(
+    'BUILTIN\Users', 'Traverse,ListDirectory', 'None', 'None', 'Allow')))
+Set-Acl -Path $ConfigDir -AclObject $cacl
+
 # 7) Başlatıcı + zamanlanmış görev / launcher + scheduled task
 #    WIRETAP_BIND sabit 127.0.0.1 — kalıcı "lan_bind" ayarı API'yi ağa açamaz.
 $launcher = Join-Path $InstallDir 'run-peakguard.cmd'
@@ -105,6 +135,8 @@ $launcher = Join-Path $InstallDir 'run-peakguard.cmd'
 set "WIRETAP_DATA_DIR=$DataDir"
 set "WIRETAP_BIND=127.0.0.1"
 set "WIRETAP_PORT=$Port"
+set "WIRETAP_VIEWER_TOKEN_FILE=$(Join-Path $UiDir 'viewer_token.txt')"
+set "WIRETAP_PRINT_TOKEN=0"
 "$exe"
 "@ | Set-Content -Encoding ASCII -Path $launcher
 
@@ -118,6 +150,13 @@ Register-ScheduledTask -TaskName 'PeakGuard' -Action $action -Trigger $trigger `
     -Principal $principal -Settings $settings -Force `
     -Description 'PeakGuard — Olympeak uç nokta güvenliği (Wiretap tabanlı)' | Out-Null
 Start-ScheduledTask -TaskName 'PeakGuard'
+
+# 8) İsteğe bağlı masaüstü arayüzü / optional desktop UI
+if ($UiInstaller) {
+    if (-not (Test-Path $UiInstaller)) { Fail "Arayüz kurulum dosyası bulunamadı: $UiInstaller" }
+    Start-Process -FilePath $UiInstaller -ArgumentList '/S', '/allusers' -Wait
+    Write-Host '  Masaüstü arayüzü kuruldu (servise salt okunur bağlanır).'
+}
 
 Write-Host ''
 Write-Host 'PeakGuard kuruldu.' -ForegroundColor Green

@@ -149,6 +149,8 @@ export default {  // Navigation
   // Timeline
   timeline_packets: n => `${n.toLocaleString('fr-FR')} paquets`,
   timeline_alerts: n => `${n} alerte${n > 1 ? 's' : ''}`,
+  timeline_title: 'Chronologie',
+  timeline_range: m => `${m} min`,
   timeline_live: 'Direct',
 
   // Bascule de capture / Capture toggle

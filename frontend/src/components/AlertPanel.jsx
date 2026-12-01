@@ -346,7 +346,7 @@ function AlertRow({ alert, onIgnore }) {
             )}
             {alert.details && Object.keys(alert.details).length > 0 && (
               <div style={{ marginTop: 3, fontSize: 9, color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                {Object.entries(alert.details).filter(([k, v]) => v && k !== 'blast_worst_case').map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ')}
+                {Object.entries(alert.details).filter(([k, v]) => v && k !== 'blast_worst_case').map(([k, v]) => `${t(`dk_${k}`) === `dk_${k}` ? k : t(`dk_${k}`)}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ')}
               </div>
             )}
             {showWhy && expl && (

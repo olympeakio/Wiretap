@@ -74,6 +74,10 @@
       }
       html[data-theme="dark"] { color-scheme: dark; }
       body { background: var(--bg); }
+      /* PeakGuard: toolbar never squashes or clips its controls — it wraps
+         to a second row instead (Turkish labels are longer). */
+      .pg-toolbar > * { flex-shrink: 0; pointer-events: auto; }
+      .pg-toolbar button, .pg-toolbar select { white-space: nowrap; }
     </style>
     <script>
       /* EN: Resolve theme before first paint — saved choice wins, else the

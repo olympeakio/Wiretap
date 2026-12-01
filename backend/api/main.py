@@ -3765,6 +3765,15 @@ async def ask_nl(body: dict) -> dict:
 
 
 
+@app.get("/session", dependencies=_AUTH)
+async def session_info(request: Request) -> dict:
+    """EN: Role of the presented token — the UI shows a read-only banner for
+    "viewer". / TR: Sunulan jetonun rolü — arayüz "viewer" için bilgi bandı gösterir."""
+    from api.security import token_role
+    return {"role": token_role(request.headers.get("x-wiretap-token")) or "admin",
+            "managed": bool(os.environ.get("WIRETAP_VIEWER_TOKEN_FILE"))}
+
+
 @app.get("/noc/heartbeat", dependencies=_AUTH)
 async def noc_heartbeat_status() -> dict:
     """EN: NOC heartbeat state (URL never echoed). / TR: NOC sinyal durumu."""

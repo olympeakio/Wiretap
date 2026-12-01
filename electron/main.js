@@ -126,13 +126,43 @@ let backendElevated = false     // EN: Elevated spawn (RunAs/osascript/pkexec)
 // FR: Secret hexadécimal de 48 caractères généré une fois par lancement.
 //     Transmis au backend via WIRETAP_TOKEN et servi au renderer via ipcMain —
 //     la page web ne peut l'obtenir que par le pont preload.
-const API_TOKEN = crypto.randomBytes(24).toString('hex')
+let API_TOKEN = crypto.randomBytes(24).toString('hex')
+
+// ── PeakGuard managed-service attach / Yönetilen servise bağlanma ───────────
+// EN: On customer PCs the capture backend runs as an always-on SYSTEM
+//     service (deploy/peakguard/Install-PeakGuard.ps1). It drops
+//     ui/service.json ({"port": N}) and ui/viewer_token.txt (read-only token)
+//     in a Users-readable folder. When those exist the desktop app does NOT
+//     spawn its own backend: it attaches to the service with the viewer
+//     token — staff can watch everything but cannot change or stop it.
+// TR: Müşteri bilgisayarında backend SYSTEM servisi olarak sürekli çalışır.
+//     ui/service.json ve ui/viewer_token.txt varsa arayüz kendi backend'ini
+//     başlatmaz; salt okunur jetonla servise bağlanır.
+let attachedService = false
+
+function managedUiDir() {
+  if (isWindows) return path.join(process.env.PROGRAMDATA || 'C:\\ProgramData', 'PeakGuard', 'ui')
+  if (process.platform === 'darwin') return '/Library/Application Support/PeakGuard/ui'
+  return '/etc/peakguard/ui'
+}
+
+function readManagedService() {
+  try {
+    const dir = managedUiDir()
+    const svc = JSON.parse(fs.readFileSync(path.join(dir, 'service.json'), 'utf8'))
+    const token = fs.readFileSync(path.join(dir, 'viewer_token.txt'), 'ascii').trim()
+    const port = parseInt(svc.port, 10)
+    if (!(port > 0 && port < 65536) || token.length < 32) return null
+    return { port, token }
+  } catch { return null }   // EN: no managed install → standalone mode
+}
 
 // EN: IPC handlers — the ONLY way the renderer learns token/port/version.
 // FR: Handlers IPC — la SEULE façon pour le renderer d'apprendre jeton/port/version.
 ipcMain.handle('wiretap:get-token',   () => API_TOKEN)
 ipcMain.handle('wiretap:get-port',    () => backendPort)
 ipcMain.handle('wiretap:get-version', () => app.getVersion())
+ipcMain.handle('wiretap:get-mode',    () => (attachedService ? 'service' : 'standalone'))
 // EN: "Open logs" — opens the platform log dir in the file manager. Returns
 //     a non-empty error string on failure (shell.openPath contract).
 // FR: « Ouvrir les logs » — ouvre le dossier de logs dans le gestionnaire de
@@ -420,7 +450,9 @@ function rebuildTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: 'Quit / Quitter',
+      label: attachedService
+        ? 'Arayüzü kapat (koruma çalışmaya devam eder) / Close UI (protection keeps running)'
+        : 'Quit / Quitter',
       click: () => { isQuitting = true; app.quit() },
     },
   )
@@ -714,6 +746,9 @@ function spawnBackendPlain() {
  *     Repli : tuer notre propre arbre de processus pour le chemin non élevé.
  */
 function shutdownBackend() {
+  // PeakGuard: never stop the managed service — it outlives the UI.
+  // TR: Yönetilen servis asla durdurulmaz; arayüz kapansa da çalışır.
+  if (attachedService) return
   if (backendElevated) {
     try {
       const req = http.request(
@@ -747,6 +782,30 @@ app.whenReady().then(async () => {
       `Impossible d'écrire dans le dossier de données (fichiers restés propriété de root après un lancement élevé).\n\n` +
       `Fix / Réparer :\n  sudo chown -R $USER "${dataPath}"\n  ${'or / ou'} : rm -rf "${dataPath}"`)
     app.quit()
+    return
+  }
+
+  // PeakGuard: attach to the managed service when it is installed — no
+  // Npcap prompt, no UAC, no second capture. If the service files exist but
+  // it does not answer, say so instead of starting a competing backend.
+  // TR: Yönetilen servis kuruluysa ona bağlan; yanıt vermiyorsa ikinci bir
+  // backend başlatma, kullanıcıya bildir.
+  const managed = readManagedService()
+  if (managed) {
+    backendPort = managed.port
+    API_TOKEN = managed.token
+    try {
+      await waitForBackend(15)
+    } catch {
+      dialog.showErrorBox('PeakGuard',
+        'PeakGuard koruma servisi şu anda yanıt vermiyor.\n' +
+        'Bilgisayarı yeniden başlatın; sorun sürerse Olympeak ile iletişime geçin (+90 507 795 07 47).\n\n' +
+        'The PeakGuard protection service is not responding.')
+      app.quit(); return
+    }
+    attachedService = true
+    createMain()
+    createTray()
     return
   }
 

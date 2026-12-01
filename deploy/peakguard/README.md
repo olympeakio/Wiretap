@@ -12,6 +12,7 @@ PeakGuard-Kurulum\
   Install-PeakGuard.ps1     ← bu klasördeki betik
   peakguard.toml            ← packaging/peakguard.toml (şablon)
   wiretap-backend\          ← PyInstaller çıktısı (dist/backend/wiretap-backend)
+  PeakGuard-Setup.exe       ← (isteğe bağlı) electron-builder NSIS arayüz kurulumu
 ```
 
 ## Teknisyen adımları
@@ -57,9 +58,24 @@ Paket içeriği ve trafik dökümü gönderilmez.
 - **2. aşama:** 1–2 hafta sonra `peakguard.toml` içindeki 2. aşama satırları
   açılır (kill-switch, otomatik yanıt, tehdit listeleri).
 
+## Masaüstü arayüzü
+
+`-UiInstaller .\PeakGuard-Setup.exe` verilirse arayüz de sessizce kurulur.
+Arayüz açıldığında kendi backend'ini **başlatmaz**; `%ProgramData%\PeakGuard\ui\`
+altındaki `service.json` ve `viewer_token.txt` ile çalışan servise bağlanır:
+
+- Personel trafiği, alarmları, haritayı görür; üstte **"Olympeak yönetiminde"**
+  rozeti çıkar.
+- Görüntüleyici jetonu **salt okunurdur**: ayar değiştirme, kural silme, yakalamayı
+  durdurma, servisi kapatma istekleri 403 ile reddedilir. "Durdur" düğmesi gizlenir.
+- Arayüzü kapatmak korumayı durdurmaz; servis çalışmaya devam eder.
+- Servis yanıt vermiyorsa arayüz ikinci bir backend başlatmaz, uyarı gösterir.
+
+| Dosya | Kim okuyabilir |
+|---|---|
+| `ui\service.json`, `ui\viewer_token.txt` | Users (salt okunur) |
+| `data\api_token.txt` (ana jeton), `peakguard.toml` | yalnızca SYSTEM + Yöneticiler |
+
 ## Bilinen sınırlar
 
-- Bu aşamada masaüstü arayüzü (Electron) kurulmaz; arayüz kendi backend'ini
-  başlattığı için servisle aynı anda çalıştırılmamalıdır. Arayüzün çalışan
-  servise bağlanması sonraki adımdır.
 - Kurulum betiği Windows üzerinde henüz sahada denenmedi.

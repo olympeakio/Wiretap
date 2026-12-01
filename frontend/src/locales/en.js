@@ -153,6 +153,8 @@ export default {  // Navigation
   // Timeline
   timeline_packets: n => `${n.toLocaleString()} packets`,
   timeline_alerts: n => `${n} alert${n > 1 ? 's' : ''}`,
+  timeline_title: 'Timeline',
+  timeline_range: m => `${m} min`,
   timeline_live: 'Live',
 
   // Capture toggle / Bascule de capture
@@ -221,6 +223,13 @@ export default {  // Navigation
   settings_interface_auto: 'Auto (first non-loopback)',
   settings_upload: 'Upload alert threshold',
   settings_upload_hint: 'Warn when one process uploads more than this per minute',
+  retention_h: h => `${h}h`,
+  upload_mb_min: v => `${v} MB/min`,
+  dnsfw_up_system: 'system',
+  slm_path_ph: '/path/to/model.gguf',
+  sb_path_ph: '/path/to/binary',
+  managed_badge: 'Managed by Olympeak',
+  managed_hint: 'This computer is protected and managed by Olympeak. You can view everything here; settings and rules can only be changed by Olympeak.',
   settings_off: 'Off',
   watchlist_title: 'Watchlist',
   watchlist_hint: 'Get alerted whenever traffic touches these IPs or domains',
@@ -398,6 +407,7 @@ export default {  // Navigation
   bl_source: 'Source',
   bl_src_file: 'File',
   bl_src_url: 'URL',
+  bl_path_ph: '/path/to/hosts',
   bl_import: 'Import',
   bl_url_confirm: 'Fetching this URL makes PeakGuard emit an OUTBOUND request — one of the few it can ever send. Continue?',
   bl_result: (a, s) => `${a} rules added · ${s} already present`,
