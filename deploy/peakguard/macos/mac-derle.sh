@@ -10,7 +10,6 @@ set -euo pipefail
 
 VER="${PEAKGUARD_VERSION:-1.10.1}"
 BRANCH="${PEAKGUARD_BRANCH:-peakguard}"
-NODE_VER="20.18.1"
 WORK="${TMPDIR:-/tmp}/peakguard-derle"
 OUTDIR="$HOME/Desktop"
 
@@ -25,6 +24,9 @@ say "1/6 Kaynak kodu indiriliyor ($BRANCH)"
 curl -fsSL "https://codeload.github.com/olympeakio/Wiretap/tar.gz/refs/heads/$BRANCH" | tar -xz
 SRC="$WORK/$(ls -d Wiretap-* | head -1)"
 
+# Vite 8 en az Node 20.19 / 22.12 ister; güncel Node 22 LTS kullanılır.
+NODE_VER=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | sed -n 's/.*node-v\([0-9.]*\)-darwin-.*/\1/p' | head -1 || true)
+NODE_VER="${NODE_VER:-22.20.0}"
 say "2/6 Node.js $NODE_VER ve Python 3.11 hazırlanıyor (geçici)"
 curl -fsSL "https://nodejs.org/dist/v$NODE_VER/node-v$NODE_VER-darwin-$NARCH.tar.gz" | tar -xz -C tools
 export PATH="$WORK/tools/node-v$NODE_VER-darwin-$NARCH/bin:$PATH"
